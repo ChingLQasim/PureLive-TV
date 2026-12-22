@@ -116,6 +116,7 @@ fi
 step "flutter sdk semantics patch" python3 tools/flutter_sdk/prepare.py --test
 step "dependency direction" python3 tools/gate/check_deps.py
 step "fixture privacy" python3 tools/gate/check_fixtures.py
+step "secret audit" python3 tools/gate/check_secrets.py
 step "ui structure" python3 tools/gate/check_ui_structure.py
 step "docs" python3 tools/docs/docs.py --check
 step "owners" python3 tools/docs/owners.py --check

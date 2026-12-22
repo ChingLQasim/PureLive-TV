@@ -75,6 +75,10 @@ jobs:
         with:
           python-version: '3.13'
 
+      - name: Secret audit
+        if: steps.meta.outputs.skip != 'true'
+        run: python3 tools/gate/check_secrets.py
+
       - uses: actions/setup-java@v4
         if: steps.meta.outputs.skip != 'true'
         with:

@@ -63,6 +63,7 @@ jobs:
           set -euo pipefail
           python3 tools/gate/check_deps.py
           python3 tools/gate/check_fixtures.py
+          python3 tools/gate/check_secrets.py
           python3 tools/gate/check_ui_structure.py
           python3 tools/docs/docs.py --check
           python3 tools/docs/owners.py --check
