@@ -90,7 +90,7 @@
 
 ## 对比页（按章节导出）
 
-见 [page/](page)（`export_compare.py` 导出，文件名是章节标题）。
+见 `page/`（`export_compare.py` 导出，文件名是章节标题）。
 
 ## 单张图
 
