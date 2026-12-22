@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+      - dev
+  pull_request:
+    branches:
+      - master
+      - dev
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  quality-gate:
+    name: quality-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load toolchain versions
+        run: |
+          set -euo pipefail
+          grep -E '^FLUTTER_VERSION=' toolchain.env >> "$GITHUB_ENV"
+
+      - name: Install native test dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libsqlite3-dev
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Prepare Flutter SDK patch and resolve dependencies
+        run: |
+          set -euo pipefail
+          python3 tools/flutter_sdk/prepare.py --apply --bootstrap-tests
+          python3 tools/flutter_sdk/prepare.py --test
+          flutter --version
+          flutter pub get --enforce-lockfile
+
+      - name: Run Python repository gates
+        run: |
+          set -euo pipefail
+          python3 tools/gate/check_deps.py
+          python3 tools/gate/check_fixtures.py
+          python3 tools/gate/check_ui_structure.py
+          python3 tools/docs/docs.py --check
+          python3 tools/docs/owners.py --check
+          python3 -m unittest discover -s tools/gate/tests
+
+      - name: Format and analyze all workspace members
+        run: |
+          set -euo pipefail
+          members=(
+            packages/live_net
+            packages/live_core
+            packages/live_danmaku
+            packages/live_media
+            packages/live_player
+            packages/live_store
+            packages/live_ui
+            tools/live_cli
+            tools/check_latest
+            apps/pure_live
+          )
+          for member in "${members[@]}"; do
+            echo "::group::format & analyze $member"
+            dart format --output=none --set-exit-if-changed "$member"
+            (cd "$member" && dart analyze --fatal-infos)
+            echo "::endgroup::"
+          done
+
+      - name: Run Dart package tests
+        run: |
+          set -euo pipefail
+          dart_members=(
+            packages/live_net
+            packages/live_core
+            packages/live_danmaku
+            packages/live_media
+            packages/live_store
+            tools/live_cli
+            tools/check_latest
+          )
+          for member in "${dart_members[@]}"; do
+            echo "::group::dart test $member"
+            (cd "$member" && dart test)
+            echo "::endgroup::"
+          done
+
+      - name: Run Flutter package tests
+        run: |
+          set -euo pipefail
+          flutter_members=(
+            packages/live_ui
+            apps/pure_live
+          )
+          for member in "${flutter_members[@]}"; do
+            echo "::group::flutter test $member"
+            (cd "$member" && flutter test)
+            echo "::endgroup::"
+          done

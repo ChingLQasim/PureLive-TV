@@ -1,0 +1,12 @@
+import 'package:live_core/live_core.dart';
+import 'package:test/test.dart';
+
+void main() {
+  test("E05.4 c6: 3.x's stand-in names for JD, Kugou and Baidu, nothing else", () {
+    expect(legacyPlaceholderNames, {
+      'jdlive': {'JD Live'},
+      'kugoulive': {'Kugou Live'},
+      'baidulive': {'Baidu Live'},
+    });
+  });
+}

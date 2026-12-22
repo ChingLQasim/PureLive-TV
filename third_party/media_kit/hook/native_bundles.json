@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "bundles": {
+    "android_arm64": {
+      "url": "https://github.com/wzgrx/PureLive/releases/download/native-libmpv-0.42.0-ff9.1-rtp-b2/libmpv-android-0.42.0-ffmpeg-9.1-rtp-arm64-v8a.jar",
+      "sha256": "40062022daed98a9c4dc0aa0d78e467f2e659391a235120076fd4be130d83a4f",
+      "format": "zip",
+      "root": "lib/arm64-v8a",
+      "library": "libmpv.so"
+    },
+    "android_arm": {
+      "url": "https://github.com/wzgrx/PureLive/releases/download/native-libmpv-0.42.0-ff9.1-rtp-b2/libmpv-android-0.42.0-ffmpeg-9.1-rtp-armeabi-v7a.jar",
+      "sha256": "565f3e25d85f7e29c60ab158bc98598080f598053d9ba042da6b414565cdb7cf",
+      "format": "zip",
+      "root": "lib/armeabi-v7a",
+      "library": "libmpv.so"
+    },
+    "android_x64": {
+      "url": "https://github.com/wzgrx/PureLive/releases/download/native-libmpv-0.42.0-ff9.1-rtp-b2/libmpv-android-0.42.0-ffmpeg-9.1-rtp-x86_64.jar",
+      "sha256": "03606ca28bceba1e7563c9fe5f49c578d28f517bc7adb50402a7b92cb1fde72f",
+      "format": "zip",
+      "root": "lib/x86_64",
+      "library": "libmpv.so"
+    },
+    "android_ia32": {
+      "url": "https://github.com/Predidit/libmpv-android-video-build/releases/download/v1.3.1/default-x86.jar",
+      "sha256": "29919fb6d0e4cd3855ef4c951f1d1e7784889e8715bad3007e718f18b425d4bd",
+      "format": "zip",
+      "root": "lib/x86",
+      "library": "libmpv.so"
+    },
+    "windows_arm64": {
+      "url": "https://github.com/mpv-player/mpv/releases/download/v0.42.0/libmpv-v0.42.0-aarch64-w64-mingw32-lgpl.zip",
+      "sha256": "e5092a8ec0878127fcac2c33d15c566c569bd9dcf13cee4829ae91a2770abbcb",
+      "format": "zip",
+      "library": "libmpv-2.dll"
+    },
+    "windows_x64": {
+      "url": "https://github.com/mpv-player/mpv/releases/download/v0.42.0/libmpv-v0.42.0-x86_64-w64-mingw32-lgpl.zip",
+      "sha256": "8e5f77430efc53ef175804ba6618527e3af0448a0dcabf04d3cc72659d1a6fce",
+      "format": "zip",
+      "library": "libmpv-2.dll"
+    },
+    "linux_x64": {
+      "url": "https://github.com/wzgrx/PureLive/releases/download/native-libmpv-0.42.0-ff9.1-linux-b3/libmpv_x86_64.zip",
+      "sha256": "9b5516ca355e3a0f158e38f1c556c15dd2b00ad9e9b7cf7164314635a7257664",
+      "format": "zip",
+      "library": "libmpv.so.2"
+    },
+    "linux_arm64": {
+      "url": "https://github.com/Predidit/libmpv-linux-build/releases/download/20260810/libmpv_aarch64.zip",
+      "sha256": "da0609556e2864dbe828102972edea96173a4be1ad1427a7493942dccb039b9f",
+      "format": "zip",
+      "library": "libmpv.so.2"
+    },
+    "ios_arm64": {
+      "url": "https://github.com/wzgrx/PureLive/releases/download/native-libmpv-0.42.0-ff9.1-b1/libmpv-ios-0.42.0-ffmpeg-9.1.tar.gz",
+      "sha256": "e1d508e0f28f69e3f14b96657e6f4723a3a656c2051bda3f9abbbfb07434c033",
+      "format": "tar.gz",
+      "library": "Mpv",
+      "xcframework": true
+    },
+    "ios_x64": {
+      "url": "https://github.com/wzgrx/PureLive/releases/download/native-libmpv-0.42.0-ff9.1-b1/libmpv-ios-0.42.0-ffmpeg-9.1.tar.gz",
+      "sha256": "e1d508e0f28f69e3f14b96657e6f4723a3a656c2051bda3f9abbbfb07434c033",
+      "format": "tar.gz",
+      "library": "Mpv",
+      "xcframework": true
+    },
+    "macos_arm64": {
+      "url": "https://github.com/wzgrx/PureLive/releases/download/native-libmpv-0.42.0-ff9.1-b1/libmpv-macos-0.42.0-ffmpeg-9.1.tar.gz",
+      "sha256": "a318624ae70ade7527997c913ade98b6b031c5978c21ad1bec2312c23f111b7b",
+      "format": "tar.gz",
+      "library": "Mpv",
+      "xcframework": true
+    },
+    "macos_x64": {
+      "url": "https://github.com/wzgrx/PureLive/releases/download/native-libmpv-0.42.0-ff9.1-b1/libmpv-macos-0.42.0-ffmpeg-9.1.tar.gz",
+      "sha256": "a318624ae70ade7527997c913ade98b6b031c5978c21ad1bec2312c23f111b7b",
+      "format": "tar.gz",
+      "library": "Mpv",
+      "xcframework": true
+    },
+    "ohos_arm64": {
+      "url": "https://github.com/ErBWs/libmpv-ohos-build/releases/download/20260811/libmpv_aarch64.zip",
+      "sha256": "2bfb9844a7552c450694581b315b26cdf6202eaa57724e9f70f3facfad75163b",
+      "format": "zip",
+      "library": "libmpv.so.2"
+    }
+  }
+}

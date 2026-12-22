@@ -1,0 +1,9 @@
+# 不接受空白 issue：所有反馈都走下面的表单，见 CONTRIBUTING.md。
+blank_issues_enabled: false
+contact_links:
+  - name: 下载最新版本 / Latest release
+    url: https://github.com/ChingLQasim/PureLive-TV/releases/latest
+    about: 提交前先更新到最新版本。Please update first.
+  - name: 安全漏洞（不要公开提交）/ Security vulnerability
+    url: https://github.com/ChingLQasim/PureLive-TV/security/advisories/new
+    about: Cookie 泄露、更新通道被劫持这类问题请私下报告，见 SECURITY.md。

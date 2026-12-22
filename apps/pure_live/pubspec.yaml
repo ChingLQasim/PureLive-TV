@@ -1,0 +1,80 @@
+name: pure_live
+description: "Pure Live (Android TV, 4-platform edition: Bilibili, Douyu, Huya, Douyin)."
+publish_to: none
+version: 6.0.0+6000
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+resolution: workspace
+
+dependencies:
+  # Audio focus management during live room playback.
+  audio_session: ^0.2.4
+  cached_network_image: ^4.0.7
+  connectivity_plus: ^7.3.2
+  cross_file: ^0.4.0
+  crypto: 3.0.8
+  # System file and folder pickers (backup import/export, font import).
+  file_picker: ^13.4.1
+  flutter:
+    sdk: flutter
+  flutter_cache_manager: ^3.5.0
+  # WebView login on Android TV (TLHC compositing).
+  flutter_inappwebview: 6.2.0-beta.3
+  flutter_localizations:
+    sdk: flutter
+  flutter_riverpod: ^3.5.0
+  go_router: ^18.1.4
+  http: ^1.6.0
+  live_core: any
+  live_danmaku: any
+  live_media: any
+  live_net: any
+  live_player: any
+  live_store: any
+  live_ui: any
+  material_ui: ^1.11.1
+  # Opens downloaded APK update packages on Android.
+  open_filex: ^5.0.0
+  path: ^1.9.1
+  path_provider: ^2.1.6
+  url_launcher: ^6.3.3
+
+dev_dependencies:
+  android_file_picker: ^2.2.2
+  cross_file_io: ^1.0.0
+  cross_file_platform_interface: ^1.0.0
+  file_picker_darwin: ^2.5.2
+  file_picker_linux: ^2.0.5
+  flutter_driver:
+    sdk: flutter
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  media_kit: ^1.1.11
+  path_provider_platform_interface: ^2.1.2
+  very_good_analysis: ^11.0.0
+  windows_file_picker: ^2.0.2
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/licenses/catbus-MIT.txt
+    - assets/translations/
+    - assets/icons/icon.png
+    - assets/certificates/
+    - assets/fonts/fonts-manifest.json
+    - assets/webdav/
+    - assets/emo/json/
+    - assets/emo/images/bilibili/
+    - assets/emo/images/douyin/
+    - assets/emo/images/douyu/
+    - assets/emo/images/huya/
+    - assets/fonts/emoji/OFL.txt
+  fonts:
+    - family: PureLiveEmoji
+      fonts:
+        - asset: assets/fonts/emoji/NotoColorEmoji-Subset.ttf

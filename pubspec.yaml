@@ -1,0 +1,80 @@
+# Pure Live workspace (docs/specs/ENGINEERING.md §3). Members are added one refactored
+# module at a time and share this directory's pubspec.lock. Dependency
+# overrides may only be declared here.
+name: pure_live_workspace
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+workspace:
+  - apps/pure_live
+  - packages/live_core
+  - packages/live_danmaku
+  - packages/live_media
+  - packages/live_net
+  - packages/live_player
+  - packages/live_store
+  - packages/live_ui
+  - tools/check_latest
+  - tools/live_cli
+
+# Overrides apply to the whole workspace and may only be declared here.
+dependency_overrides:
+  # Z01.5: fix content-provider readability and close native streams.
+  cross_file_android:
+    path: third_party/cross_file_android
+  # Z01.5: stable file/share consumers migrated to official cross_file0.4.
+  android_file_picker:
+    path: third_party/android_file_picker
+  file_picker:
+    path: third_party/file_picker
+  file_picker_darwin:
+    path: third_party/file_picker_darwin
+  file_picker_linux:
+    path: third_party/file_picker_linux
+  file_picker_platform_interface:
+    path: third_party/file_picker_platform_interface
+  file_picker_web:
+    path: third_party/file_picker_web
+  windows_file_picker:
+    path: third_party/windows_file_picker
+  # ffigen_js only uses unchanged ANSI and package-config2 JSON APIs.
+  cli_util: 0.6.2
+  package_config: 3.0.0
+  # Same Material APIs; tested hue-normalization patch over Flutter pin.
+  material_color_utilities: 0.13.1
+  # Self-maintained fork of Predidit/media-kit (toolchain.env pins the
+  # upstream commit; patches in third_party/media_kit_video/PURELIVE_PATCH.md).
+  media_kit:
+    path: third_party/media_kit
+  media_kit_video:
+    path: third_party/media_kit_video
+  # The fork pins these below their latest stable releases (media_kit: xml
+  # ^6.5.0; media_kit_video: wakelock_plus 1.3.3) but only uses APIs that are
+  # unchanged in the latest ones (XmlDocument in the Apple hook;
+  # WakelockPlus.enable/disable).
+  wakelock_plus: ^1.8.2
+  xml: ^7.1.0
+  # Flutter 3.50.1's flutter_test pins test_api 0.7.14, below what test 1.33.0
+  # (the pure Dart members) needs exactly 0.7.15; flutter_test runs on it.
+  test_api: 0.7.15
+  # The Linux build offers no in-app browser (InAppWeb.available is false);
+  # this stand-in has no native code, so it does not need WPE WebKit (X02.1).
+  # Bind private visitor cookies to the selected nonpersistent Apple view.
+  flutter_inappwebview_ios:
+    path: third_party/flutter_inappwebview_ios
+  flutter_inappwebview_macos:
+    path: third_party/flutter_inappwebview_macos
+  flutter_inappwebview_linux:
+    path: third_party/flutter_inappwebview_linux_stub
+  # The newest recorder hook needs code_assets 2.2.0. Keep one workspace
+  # version shared with the media_kit Native Assets hook.
+  code_assets: 2.2.0
+  # connectivity_plus 7.3.2 (the app's network type, M12.3) declares
+  # nm ^0.5.0, whose dbus ^0.7.0 conflicts with wakelock_plus 1.8.1's
+  # dbus ^0.8.0. nm 0.6.0 is the same NetworkManager client on dbus 0.8 and
+  # is only used on Linux (3.x shipped the same override).
+  nm: 0.6.0
+  # dbus 0.8.1 kept aligned with wakelock_plus / nm.
+  dbus: 0.8.1

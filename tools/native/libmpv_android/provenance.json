@@ -1,0 +1,143 @@
+{
+  "builder_commit": "0443048272a511d7a990a2a3d5ca6bbaf55a869a",
+  "source_repositories": {
+    "mpv": {
+      "url": "git@github.com:mpv-player/mpv.git",
+      "commit": "b0841e8c4d156b8403dc1876c4cbd9011eb583f3"
+    },
+    "ffmpeg": {
+      "url": "git@github.com:FFmpeg/FFmpeg.git",
+      "commit": "74e4393595cf2b5857f0da925c4e0dd74ea306e5"
+    },
+    "mbedtls": {
+      "url": "git@github.com:Mbed-TLS/mbedtls.git",
+      "commit": "068ff080b369adfac81509f9b57b2afabaf82dc5"
+    },
+    "dav1d": {
+      "url": "git@github.com:videolan/dav1d.git",
+      "commit": "54706fc6bc0cdecab7e9593974a4039cc038fca7"
+    },
+    "libxml2": {
+      "url": "git@github.com:GNOME/libxml2.git",
+      "commit": "96498992efa48d52b0e8b83058bd88dbdaf153c1"
+    },
+    "freetype": {
+      "url": "git@github.com:freetype/freetype.git",
+      "commit": "37515cf56ba3349656049edbed89ffc6f6466f2d"
+    },
+    "fribidi": {
+      "url": "git@github.com:fribidi/fribidi.git",
+      "commit": "b93119f5fdc7ea47672cc304c1455ffa6dfe7536"
+    },
+    "harfbuzz": {
+      "url": "git@github.com:harfbuzz/harfbuzz.git",
+      "commit": "c7a7457b7385f33178e8cf87615ca077a810bbe7"
+    },
+    "libass": {
+      "url": "git@github.com:libass/libass.git",
+      "commit": "4a05d8127f525943ebf45fdc6497c9e665947f0d"
+    },
+    "libplacebo": {
+      "url": "git@github.com:haasn/libplacebo.git",
+      "commit": "275f7dea27924cdd34ab2e6c20e448b6bc4fab65"
+    },
+    "lcms2": {
+      "url": "git@github.com:mm2/Little-CMS.git",
+      "commit": "21c582a594fe5279f90c0b93437c398f93bf62b0"
+    },
+    "media_kit_android_helper": {
+      "url": "git@github.com:media-kit/media-kit-android-helper.git",
+      "commit": "42054e5d479f39ccbb0ae604862e2bcaf59b74c2"
+    }
+  },
+  "ndk": "30.0.16248370",
+  "android_min_api": 26,
+  "host_python": "3.15.2",
+  "meson": "1.12.1",
+  "builder_patch_sha256": "53f3b2f49c473d243bd64f1aee435c240255eb1ae83e134f220bee18794fabd3",
+  "system_ca_patch_sha256": "02b1d236ed0551a224fe35a00aaa76f8b086e9d29b49e35b1de1caf69094990d",
+  "vulkan_patch_sha256": "3199c77acb96d4f5c85848322f54bd292b5399734d7e16aa7717610b6dd7ed8c",
+  "items": [
+    {
+      "abi": "x86_64",
+      "version_strings": [
+        "mpv v0.42.0-dirty"
+      ],
+      "sha256": "9563aa61f4698db2b56e101fa9e4c955d7394a3a902559810bb451f074b06ba0",
+      "alignment": 16384,
+      "needed": [
+        "libm.so",
+        "libandroid.so",
+        "libmediandk.so",
+        "libdl.so",
+        "libvulkan.so",
+        "libOpenSLES.so",
+        "libEGL.so",
+        "libc.so"
+      ],
+      "api26_strong_imports_verified": true,
+      "helper_bytes_preserved": true,
+      "jar": "libmpv-android-0.42.0-ffmpeg-9.1-rtp-x86_64.jar",
+      "jar_sha256": "03606ca28bceba1e7563c9fe5f49c578d28f517bc7adb50402a7b92cb1fde72f",
+      "rtp_demuxer": true,
+      "sdp_demuxer": true
+    },
+    {
+      "abi": "arm64-v8a",
+      "version_strings": [
+        "mpv v0.42.0-dirty"
+      ],
+      "sha256": "152ba9eab15fc18b49ff96d41c7d183338dfed2d27169c677a6547043e5bf940",
+      "alignment": 16384,
+      "needed": [
+        "libm.so",
+        "libdl.so",
+        "libandroid.so",
+        "libmediandk.so",
+        "libvulkan.so",
+        "libOpenSLES.so",
+        "libEGL.so",
+        "libc.so"
+      ],
+      "api26_strong_imports_verified": true,
+      "helper_bytes_preserved": true,
+      "jar": "libmpv-android-0.42.0-ffmpeg-9.1-rtp-arm64-v8a.jar",
+      "jar_sha256": "40062022daed98a9c4dc0aa0d78e467f2e659391a235120076fd4be130d83a4f",
+      "rtp_demuxer": true,
+      "sdp_demuxer": true
+    },
+    {
+      "abi": "armeabi-v7a",
+      "version_strings": [
+        "mpv v0.42.0-dirty"
+      ],
+      "sha256": "f77ae75ab7b3b88e99bebb8e18064853026a74b3f0c838237007dc29b2e3656c",
+      "alignment": 16384,
+      "needed": [
+        "libm.so",
+        "libdl.so",
+        "libandroid.so",
+        "libmediandk.so",
+        "libvulkan.so",
+        "libOpenSLES.so",
+        "libEGL.so",
+        "libc.so"
+      ],
+      "api26_strong_imports_verified": true,
+      "helper_bytes_preserved": true,
+      "jar": "libmpv-android-0.42.0-ffmpeg-9.1-rtp-armeabi-v7a.jar",
+      "jar_sha256": "565f3e25d85f7e29c60ab158bc98598080f598053d9ba042da6b414565cdb7cf",
+      "rtp_demuxer": true,
+      "sdp_demuxer": true
+    }
+  ],
+  "runtime": {
+    "controlled_api37_rtp_before_after": "passed",
+    "controlled_api37_local_and_public_https": "passed",
+    "unknown_ca_rejected": true,
+    "explicit_ca_accepted": true,
+    "original_arm_devices_tested": false
+  },
+  "ffmpeg_script_sha256": "d9463be01d3ed39741f89bcfc574ca7cf39d5dfc06c48f78f7288e9a0122ff4d",
+  "release": "native-libmpv-0.42.0-ff9.1-rtp-b2"
+}

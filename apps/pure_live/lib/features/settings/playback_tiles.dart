@@ -1,0 +1,786 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:live_player/live_player.dart';
+import 'package:live_store/live_store.dart';
+import 'package:live_ui/live_ui.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/app/services.dart';
+import 'package:pure_live/features/settings/settings_catalog.dart';
+import 'package:pure_live/features/settings/settings_dialogs.dart';
+import 'package:pure_live/features/settings/settings_editors.dart';
+import 'package:pure_live/features/settings/settings_model.dart';
+import 'package:pure_live/features/settings/settings_tiles.dart';
+import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/platform/display_mode.dart';
+import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/danmaku/danmaku_color_palette.dart';
+import 'package:pure_live/shared/danmaku/danmaku_templates.dart';
+import 'package:pure_live/shared/rooms/auto_room_fallback.dart';
+import 'package:pure_live/shared/rooms/auto_room_fallback_dialog.dart';
+
+// The rows of the playback pages that draw more than a plain switch, slider
+// or choice (docs/A-界面设计/A11-设置界面/A11.3-播放): the video page, the player page, the
+// mpv option pages, the floating-window danmaku page.
+
+/// Global mute: the icon follows the switch (3.x `volume_mute_line` /
+/// `volume_up_line`).
+class GlobalMuteTile extends ConsumerWidget {
+  /// Creates the row.
+  const new({required this.entry, super.key});
+
+  /// The entry drawn.
+  final SettingsEntry entry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // A01.4 c4: the row is about muting, so it always shows the muted
+    // speaker; the switch tells whether it is on (the default volume row
+    // below uses the plain speaker).
+    return SettingToggleTile(entry: entry, setting: Settings.globalVolumeMute, icon: AppIcons.settingsMuted);
+  }
+}
+
+/// What a [SwitchGate] answered.
+enum SwitchGateResult {
+  /// The switch may turn on.
+  granted,
+
+  /// The system permission was refused (U.14 c13: the notification
+  /// permission of background play and the sleep timer).
+  denied,
+
+  /// Something failed.
+  failed,
+
+  /// The user cancelled the explanation: the switch stays off, nothing
+  /// turns red (3.x).
+  cancelled,
+}
+
+/// Asks before a switch turns on (a system permission); null lets it turn
+/// on at once.
+typedef SwitchGate = Future<SwitchGateResult> Function(BoolSetting setting);
+
+/// The check before background play or the automatic sleep turns on (the
+/// notification permission and the battery exemption, U.14 c12, c13; F.0a),
+/// and before "开播提醒" (only the notification permission, with its own
+/// words; O01.1); null when no permission prompt is wired.
+final Provider<SwitchGate?> switchGateProvider = Provider((ref) => null);
+
+/// A switch that may need a permission before it turns on (3.x background
+/// play and automatic sleep): while asking the switch cannot be used; when
+/// refused or failed the explanation turns red and the switch stays off.
+class GatedToggleTile extends ConsumerStatefulWidget {
+  /// Creates the row.
+  const new({required this.entry, required this.setting, required this.icon, required this.failedKey, super.key});
+
+  /// The entry drawn.
+  final SettingsEntry entry;
+
+  /// The stored switch.
+  final BoolSetting setting;
+
+  /// The icon.
+  final IconData icon;
+
+  /// The translation key of "could not change it, try again".
+  final String failedKey;
+
+  @override
+  ConsumerState<GatedToggleTile> createState() => _GatedToggleTileState();
+}
+
+class _GatedToggleTileState extends ConsumerState<GatedToggleTile> {
+  bool _asking = false;
+  SwitchGateResult? _problem;
+
+  Future<void> _change(bool on) async {
+    final gate = ref.read(switchGateProvider);
+    if (!on || gate == null) {
+      setState(() => _problem = null);
+      writeSetting(ref, widget.setting, on);
+      if (on) _offerGuide();
+      return;
+    }
+    setState(() {
+      _asking = true;
+      _problem = null;
+    });
+    SwitchGateResult result;
+    try {
+      result = await gate(widget.setting);
+    } on Object {
+      result = SwitchGateResult.failed;
+    }
+    if (!mounted) return;
+    setState(() {
+      _asking = false;
+      _problem = result == SwitchGateResult.granted || result == SwitchGateResult.cancelled ? null : result;
+    });
+    if (result != SwitchGateResult.granted) return;
+    writeSetting(ref, widget.setting, true);
+    _offerGuide();
+  }
+
+  void _offerGuide() {}
+
+  @override
+  Widget build(BuildContext context) {
+    final value = watchSetting(ref, widget.setting);
+    final problem = _problem;
+    return SettingsSwitchRow(
+      key: widget.entry.rowKey,
+      icon: widget.icon,
+      title: widget.entry.titleText,
+      subtitle: switch (problem) {
+        SwitchGateResult.denied => i18n('settings_notification_denied'),
+        SwitchGateResult.failed => i18n(widget.failedKey),
+        _ => widget.entry.descriptionText,
+      },
+      subtitleColor: problem == null ? null : Theme.of(context).colorScheme.error,
+      value: value,
+      busy: _asking,
+      onChanged: (on) => unawaited(_change(on)),
+    );
+  }
+}
+
+/// The desktop mini window stays on top (3.x "Windows 小窗始终置顶"): an
+/// open mini window follows at once; when that fails the explanation turns
+/// red and the switch goes back.
+class PipOnTopTile extends ConsumerStatefulWidget {
+  /// Creates the row.
+  const new({required this.entry, super.key});
+
+  /// The entry drawn.
+  final SettingsEntry entry;
+
+  @override
+  ConsumerState<PipOnTopTile> createState() => _PipOnTopTileState();
+}
+
+class _PipOnTopTileState extends ConsumerState<PipOnTopTile> {
+  final bool _applying = false;
+  final bool _failed = false;
+
+  Future<void> _change(bool on) async {
+    await ref.read(storeProvider).settings.set(Settings.windowsPipAlwaysOnTop, on);
+  }
+
+  @override
+  Widget build(BuildContext context) => SettingsSwitchRow(
+    key: widget.entry.rowKey,
+    icon: AppIcons.settingsPipOnTop,
+    title: widget.entry.titleText,
+    subtitle: _failed ? i18n('settings_pip_on_top_failed') : widget.entry.descriptionText,
+    subtitleColor: _failed ? Theme.of(context).colorScheme.error : null,
+    value: watchSetting(ref, Settings.windowsPipAlwaysOnTop),
+    busy: _applying,
+    onChanged: (on) => unawaited(_change(on)),
+  );
+}
+
+/// "小窗大小" (docs/A-界面设计/A07-直播间界面/A07.22-小窗改大小和尺寸设置, V01.5): small,
+/// medium (the default, A07.8 c6's size) or large for the in-app floating
+/// window. After the window was resized on screen the row says "自定义";
+/// picking a size (the same one too) drops the resize of both kinds of
+/// picture. Only for the in-app window, so it waits for "退出小窗播放".
+class MiniWindowSizeTile extends ConsumerWidget {
+  /// Creates the row.
+  const new({required this.entry, super.key});
+
+  /// The entry drawn.
+  final SettingsEntry entry;
+
+  /// The sizes, smallest first.
+  static List<SettingsChoice<String>> options() => [
+    (value: 'small', label: i18n('mini_window_size_small'), description: null),
+    (value: 'medium', label: i18n('mini_window_size_medium'), description: i18n('mini_window_size_default')),
+    (value: 'large', label: i18n('mini_window_size_large'), description: null),
+  ];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final size = watchSetting(ref, Settings.floatWindowSize);
+    final resized =
+        watchSetting(ref, Settings.floatWindowLandscapeScale) != 1 ||
+        watchSetting(ref, Settings.floatWindowPortraitScale) != 1;
+    final choices = options();
+    final current = choices.where((choice) => choice.value == size).firstOrNull;
+    final unmet = watchUnmet(ref, [needsOn(Settings.floatPlay, 'settings_leave_room_mini')]);
+    return SettingsLinkRow(
+      key: entry.rowKey,
+      icon: AppIcons.settingsMiniSize,
+      title: entry.titleText,
+      choice: true,
+      subtitle: entry.descriptionText,
+      value: resized ? i18n('mini_window_size_custom') : current?.label ?? size,
+      enabled: unmet == null,
+      disabledReason: unmetReason(unmet),
+      onTap: () async {
+        final picked = await showChoiceDialog<String>(
+          context: context,
+          title: entry.titleText,
+          options: choices,
+          selected: size,
+          hint: resized ? i18n('mini_window_size_custom_hint') : null,
+        );
+        if (picked == null || !context.mounted) return;
+        final settings = ref.read(storeProvider).settings;
+        unawaited(
+          settings.setAll({
+            Settings.floatWindowSize: picked,
+            Settings.floatWindowLandscapeScale: 1.0,
+            Settings.floatWindowPortraitScale: 1.0,
+          }),
+        );
+      },
+    );
+  }
+}
+
+/// Metadata only: no player or GPU device is initialized by the settings UI.
+final StreamProvider<MpvHardwareCapabilities> mpvHardwareCapabilitiesProvider =
+    StreamProvider.autoDispose<MpvHardwareCapabilities>((ref) {
+      if (defaultTargetPlatform != TargetPlatform.linux) return Stream.value(const MpvHardwareCapabilities.unknown());
+      return watchMpvHardwareCapabilities();
+    });
+
+/// The current library's proven absent Vulkan family, never a GPU inference.
+bool mpvVulkanFallback(
+  MpvOptionKind kind,
+  String stored,
+  TargetPlatform platform,
+  MpvHardwareCapabilities capabilities,
+) =>
+    kind == MpvOptionKind.decoder &&
+    platform == TargetPlatform.linux &&
+    (stored == 'vulkan' || stored == 'vulkan-copy') &&
+    capabilities.supports('vulkan') == false;
+
+/// Linux's external VO preferences are retained but cannot own this Flutter view.
+bool mpvEmbeddedOutputFallback(MpvOptionKind kind, String stored, TargetPlatform platform) =>
+    kind == MpvOptionKind.video && platform == TargetPlatform.linux && stored != 'libmpv' && stored != 'null';
+
+/// One expert mpv option: the value in use, a tap opens its page; usable
+/// only with "custom drivers" on (3.x, U.6c c5).
+class MpvOptionTile extends ConsumerWidget {
+  /// Creates the row.
+  const new({required this.entry, required this.kind, super.key});
+
+  /// The entry drawn.
+  final SettingsEntry entry;
+
+  /// Which option.
+  final MpvOptionKind kind;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final setting = mpvOptionSetting(kind);
+    final value = watchSetting(ref, setting);
+    final capabilities =
+        ref.watch(mpvHardwareCapabilitiesProvider).asData?.value ?? const MpvHardwareCapabilities.unknown();
+    final fallback = mpvVulkanFallback(kind, value, defaultTargetPlatform, capabilities);
+    final embeddedFallback = mpvEmbeddedOutputFallback(kind, value, defaultTargetPlatform);
+    final explanation = fallback
+        ? i18n('settings_mpv_vulkan_unavailable')
+        : embeddedFallback
+        ? i18n('settings_mpv_linux_embedded_output')
+        : null;
+    final unmet = watchUnmet(ref, [
+      ..._customOutputTaken(),
+      needsOn(Settings.customPlayerOutput, 'custom_output_hwdec'),
+    ]);
+    return SettingsLinkRow(
+      key: entry.rowKey,
+      icon: switch (kind) {
+        MpvOptionKind.video => AppIcons.settingsVideoOutput,
+        MpvOptionKind.audio => AppIcons.settingsAudioOutput,
+        MpvOptionKind.decoder => AppIcons.settingsDecoder,
+      },
+      title: entry.titleText,
+      subtitle: explanation == null
+          ? entry.descriptionText
+          : [if (entry.descriptionText != null) entry.descriptionText!, explanation].join('\n'),
+      value: mpvOptionName(
+        effectiveMpvOption(kind, value, defaultTargetPlatform, capabilities: capabilities),
+        kind: kind,
+      ),
+      enabled: unmet == null,
+      disabledReason: unmetReason(unmet),
+      onTap: () => openOrReveal(
+        context,
+        entry,
+        () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => MpvOptionPage(kind: kind, title: entry.titleText),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+List<SettingRequirement> _customOutputTaken() => [
+  if (defaultTargetPlatform == TargetPlatform.android)
+    (setting: Settings.playerCompatMode, value: false, reason: i18n('settings_taken_over_by_compat')),
+];
+
+/// The stored setting of [kind].
+StringSetting mpvOptionSetting(MpvOptionKind kind) => switch (kind) {
+  MpvOptionKind.video => Settings.videoOutputDriver,
+  MpvOptionKind.audio => Settings.audioOutputDriver,
+  MpvOptionKind.decoder => Settings.videoHardwareDecoder,
+};
+
+/// The value in use: [stored] when this platform offers it, otherwise the
+/// default (3.x fell back the same way, U.6c c11).
+String effectiveMpvOption(
+  MpvOptionKind kind,
+  String stored,
+  TargetPlatform platform, {
+  MpvHardwareCapabilities capabilities = const MpvHardwareCapabilities.unknown(),
+}) {
+  final options = mpvOptionsFor(kind, platform, capabilities: capabilities);
+  if (options.contains(stored)) return stored;
+  final fallback = mpvOptionSetting(kind).defaultValue;
+  return options.contains(fallback) ? fallback : options.first;
+}
+
+/// The options of one expert mpv setting (3.x `MpvOptionPage`): only what
+/// this platform offers, the default marked "默认", the current one in the
+/// primary colour with a tick; a tap picks it and goes back (U.6c c11).
+class MpvOptionPage extends ConsumerWidget {
+  /// Creates the page.
+  const new({required this.kind, required this.title, super.key});
+
+  /// Which option.
+  final MpvOptionKind kind;
+
+  /// The page title (the row's).
+  final String title;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final setting = mpvOptionSetting(kind);
+    final stored = watchSetting(ref, setting);
+    final capabilities =
+        ref.watch(mpvHardwareCapabilitiesProvider).asData?.value ?? const MpvHardwareCapabilities.unknown();
+    final fallback = mpvVulkanFallback(kind, stored, defaultTargetPlatform, capabilities);
+    final embeddedFallback = mpvEmbeddedOutputFallback(kind, stored, defaultTargetPlatform);
+    final current = effectiveMpvOption(kind, stored, defaultTargetPlatform, capabilities: capabilities);
+    final colors = Theme.of(context).colorScheme;
+    return Scaffold(
+      key: ValueKey('settings-mpv-${kind.name}'),
+      appBar: settingsAppBar(context, title: title, embedded: SettingsPane.of(context)),
+      body: SettingsPageBody(
+        start: SettingsPane.of(context),
+        children: [
+          SettingsNote(i18n('settings_mpv_option_intro'), padding: const EdgeInsets.fromLTRB(8, 8, 8, 12)),
+          if (fallback)
+            KeyedSubtree(
+              key: const ValueKey('settings-mpv-vulkan-unavailable'),
+              child: SettingsNote(i18n('settings_mpv_vulkan_unavailable')),
+            ),
+          if (embeddedFallback)
+            KeyedSubtree(
+              key: const ValueKey('settings-mpv-embedded-output'),
+              child: SettingsNote(i18n('settings_mpv_linux_embedded_output')),
+            ),
+          SettingsGroup(
+            children: [
+              for (final option in mpvOptionsFor(kind, defaultTargetPlatform, capabilities: capabilities))
+                SettingsRow(
+                  key: ValueKey('settings-mpv-option-$option'),
+                  title: mpvOptionName(option, kind: kind),
+                  titleColor: option == current ? colors.primary : null,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 8,
+                    children: [
+                      if (option == setting.defaultValue) _DefaultTag(),
+                      SizedBox(
+                        width: 24,
+                        child: option == current ? Icon(AppIcons.selected, size: 22, color: colors.primary) : null,
+                      ),
+                    ],
+                  ),
+                  onTap: () {
+                    writeSetting(ref, setting, option);
+                    Navigator.of(context).maybePop();
+                  },
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DefaultTag extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.secondaryContainer,
+        borderRadius: const BorderRadius.all(Radius.circular(8)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: Text(
+          i18n('default_option'),
+          style: TextStyle(
+            fontSize: Theme.of(context).textTheme.bodySmall?.fontSize,
+            fontWeight: FontWeight.w600,
+            color: colors.onSecondaryContainer,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The MPV warning under its group, with the "MPV 官方文档" link (3.x put it
+/// above the group in low contrast, U.6c c10).
+class MpvDocsNote extends StatelessWidget {
+  /// Creates the note.
+  const new({super.key});
+
+  /// mpv's manual.
+  static final Uri docs = Uri.parse('https://mpv.io/manual/stable/');
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = (theme.textTheme.bodySmall ?? const TextStyle()).copyWith(
+      height: 1.5,
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
+      child: Text.rich(
+        key: const ValueKey('settings-mpv-docs'),
+        TextSpan(
+          style: style,
+          children: [
+            TextSpan(text: i18n('mpv_warning_text')),
+            TextSpan(
+              text: i18n('mpv_official_docs'),
+              style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.w600),
+              recognizer: TapGestureRecognizer()..onTap = () => unawaited(AppNavigator.openExternal(docs)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "恢复……默认设置" (U.6c c8): the last row of a page, in red; asks first,
+/// saying what goes back, then restores [settings] and says so.
+class RestoreDefaultsTile extends ConsumerWidget {
+  /// Creates the row.
+  const new({
+    required this.entry,
+    required this.settings,
+    required this.confirmTitle,
+    required this.confirmMessage,
+    super.key,
+  });
+
+  /// The entry drawn.
+  final SettingsEntry entry;
+
+  /// What goes back to its default.
+  final List<Setting<Object>> settings;
+
+  /// The question's title key.
+  final String confirmTitle;
+
+  /// The question's text key (what goes back).
+  final String confirmMessage;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => SettingActionTile(
+    entry: entry,
+    icon: AppIcons.settingsRestoreDefaults,
+    destructive: true,
+    onTap: () async {
+      final confirmed = await showConfirmDialog(
+        context: context,
+        title: i18n(confirmTitle),
+        message: i18n(confirmMessage),
+        confirmLabel: i18n('reset'),
+        destructive: true,
+      );
+      if (!confirmed) return;
+      final store = ref.read(storeProvider).settings;
+      for (final setting in settings) {
+        await store.reset(setting);
+      }
+      AppNavigator.toast(i18n('settings_reset_done'));
+    },
+  );
+}
+
+/// "统一弹幕颜色" of the mini windows: the same palette unfolds under the row
+/// with leading Remix icon (Wave 3 ST-136).
+class PipColorTile extends ConsumerStatefulWidget {
+  /// Creates the row.
+  const new({required this.entry, super.key});
+
+  /// The entry drawn.
+  final SettingsEntry entry;
+
+  @override
+  ConsumerState<PipColorTile> createState() => _PipColorTileState();
+}
+
+class _PipColorTileState extends ConsumerState<PipColorTile> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = widget.entry;
+    final color = Color(watchSetting(ref, Settings.pipDanmakuColor));
+    final unmet = watchUnmet(ref, [
+      needsOn(Settings.enablePipDanmaku, 'pip_danmaku_enable'),
+      (
+        setting: Settings.pipDanmakuUseOriginalColor,
+        value: false,
+        reason: i18n('settings_needs_off', args: {'name': i18n('pip_danmaku_original_color')}),
+      ),
+    ]);
+    final open = _open && unmet == null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsLinkRow(
+          key: entry.rowKey,
+          icon: AppIcons.themeColor,
+          title: entry.titleText,
+          value: '#${colorHex(color)}',
+          valueWidget: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SettingsSwatch(color, size: 24),
+              const SizedBox(width: 4),
+              Icon(
+                open ? AppIcons.foldUp : AppIcons.dropDown,
+                size: 20,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+          chevron: false,
+          enabled: unmet == null,
+          disabledReason: unmetReason(unmet),
+          onTap: () => setState(() => _open = !_open),
+        ),
+        if (open)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: DanmakuColorPalette(
+              current: color,
+              onChanged: (picked) => writeSetting(ref, Settings.pipDanmakuColor, picked.toARGB32()),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The mini windows' danmaku frame rate: while it follows the refresh-rate
+/// policy the slider is greyed out at the rate in use and says which policy
+/// (U.6c 小窗弹幕 14).
+class PipFpsTile extends ConsumerWidget {
+  /// Creates the row.
+  const new({required this.entry, super.key});
+
+  /// The entry drawn.
+  final SettingsEntry entry;
+
+  static const Map<String, String> _modeNames = {
+    'powerSaving': 'settings_refresh_rate_short_powerSaving',
+    'balanced': 'settings_refresh_rate_short_balanced',
+    'performance': 'settings_refresh_rate_short_performance',
+  };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = watchSetting(ref, Settings.refreshRateMode);
+    final fps = watchSetting(ref, Settings.pipDanmakuFps);
+    return ValueListenableBuilder<DisplayModeInfo?>(
+      valueListenable: DisplayMode.info,
+      builder: (context, display, _) {
+        final shown = resolvedDanmakuFps(
+          automatic: true,
+          configured: fps,
+          mode: mode,
+          maxRefreshRate: display?.maxRefreshRate,
+          currentRefreshRate: display?.currentRefreshRate,
+          pip: true,
+        );
+        return SettingSliderTile(
+          entry: entry,
+          setting: Settings.pipDanmakuFps,
+          icon: AppIcons.settingsRefreshRate,
+          min: 15,
+          max: 240,
+          step: 1,
+          format: (value) => '${value.round()} FPS',
+          shown: shown.toDouble(),
+          requires: [
+            needsOn(Settings.enablePipDanmaku, 'pip_danmaku_enable'),
+            (
+              setting: Settings.pipDanmakuAutoFps,
+              value: false,
+              reason: i18n(
+                'settings_pip_fps_following',
+                args: {'mode': i18n(_modeNames[mode] ?? 'settings_refresh_rate_short_powerSaving')},
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Floating-window (PiP) danmaku subpage rebuilt with full-width centered
+/// `820px` layout: sticky dark Noto CJK live preview banner on top and unified
+/// [SettingsGroup] cards below driven directly from [settingsCatalog] — zero
+/// 3-column desktop squeeze and zero `PanelCard` clash (Wave 3 ST-133..ST-138,
+/// Sheet 19).
+class PipDanmakuPage extends ConsumerWidget {
+  /// Creates the page.
+  const new({this.onBack, super.key});
+
+  /// The back button of the one-column layout's first page.
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final env = SettingsEnv.current();
+    final groups = groupsOf(settingsCatalog, SettingsSection.pipDanmaku, env);
+    final enabled = watchSetting(ref, Settings.enablePipDanmaku);
+    return Scaffold(
+      key: const ValueKey('settings-page-pipDanmaku'),
+      appBar: settingsAppBar(
+        context,
+        title: i18n(SettingsSection.pipDanmaku.titleKey),
+        embedded: SettingsPane.of(context),
+        leading: onBack == null ? null : BackButton(onPressed: onBack),
+      ),
+      body: SettingsPageBody(
+        key: const ValueKey('settings-pip-rows'),
+        children: [
+          SettingsNote(i18n('settings_pip_danmaku_intro'), padding: const EdgeInsets.fromLTRB(4, 4, 4, 8)),
+          const Padding(
+            padding: EdgeInsets.only(bottom: AppSpacing.xs),
+            child: SizedBox(height: 168, child: PipDanmakuPreviewBinding()),
+          ),
+          for (final (index, (group, entries)) in groups.indexed)
+            if (group == '_pip_switch' || group == '_pip_reset' || enabled)
+              SettingsGroup(
+                first: index == 0,
+                title: settingsUntitledGroup(group) ? null : i18n(group),
+                children: [for (final entry in entries) entry.build(context, entry)],
+              ),
+        ],
+      ),
+    );
+  }
+}
+
+/// [PipDanmakuPreview] drawn with the stored settings.
+class PipDanmakuPreviewBinding extends ConsumerWidget {
+  /// Creates the preview.
+  const new({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final keepColors = watchSetting(ref, Settings.pipDanmakuUseOriginalColor);
+    final autoFps = watchSetting(ref, Settings.pipDanmakuAutoFps);
+    final fps = watchSetting(ref, Settings.pipDanmakuFps);
+    final mode = watchSetting(ref, Settings.refreshRateMode);
+    final display = DisplayMode.info.value;
+    return PipDanmakuPreview(
+      key: const ValueKey('settings-pip-preview'),
+      enabled: watchSetting(ref, Settings.enablePipDanmaku),
+      label: i18n('pip_danmaku_preview_text'),
+      disabledLabel: i18n('pip_danmaku_disabled'),
+      opacity: watchSetting(ref, Settings.pipDanmakuOpacity),
+      fontSize: watchSetting(ref, Settings.pipDanmakuFontSize),
+      fontWeight: watchSetting(ref, Settings.pipDanmakuFontWeight),
+      speed: watchSetting(ref, Settings.pipDanmakuSpeed),
+      area: watchSetting(ref, Settings.pipDanmakuArea),
+      maxVisible: watchSetting(ref, Settings.pipDanmakuMaxVisibleCount),
+      emitInterval: watchSetting(ref, Settings.pipDanmakuEmitInterval),
+      autoScale: watchSetting(ref, Settings.pipDanmakuAutoScale),
+      stroke: watchSetting(ref, Settings.enableDanmakuStroke),
+      strokeWidth: watchSetting(ref, Settings.danmakuFontBorder),
+      color: keepColors ? null : Color(watchSetting(ref, Settings.pipDanmakuColor)),
+      fps: resolvedDanmakuFps(
+        automatic: autoFps,
+        configured: fps,
+        mode: mode,
+        maxRefreshRate: display?.maxRefreshRate,
+        currentRefreshRate: display?.currentRefreshRate,
+        pip: true,
+      ),
+    );
+  }
+}
+
+/// Secondary candidate source, edited through ordinary/native option presenters.
+class AutoRoomFallbackTile extends ConsumerStatefulWidget {
+  /// Draws the catalogue entry.
+  const new({required this.entry, super.key});
+
+  /// Search/reset metadata and the visible title.
+  final SettingsEntry entry;
+  @override
+  ConsumerState<AutoRoomFallbackTile> createState() => _AutoRoomFallbackTileState();
+}
+
+class _AutoRoomFallbackTileState extends ConsumerState<AutoRoomFallbackTile> {
+  bool _busy = false;
+  bool _fetching = false;
+  Future<void> _choose() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final store = ref.read(storeProvider);
+      final source = await chooseAutoRoomFallback(
+        context,
+        store: store,
+        sites: ref.read(sitesProvider),
+        loadingChanged: (value) {
+          if (mounted) setState(() => _fetching = value);
+        },
+      );
+      if (!mounted || source == null) return;
+      await store.settings.set(Settings.autoSwitchFallback, source.toJson());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final source = AutoRoomFallback.fromJson(watchSetting(ref, Settings.autoSwitchFallback));
+    return SettingActionTile(
+      entry: widget.entry,
+      icon: AppIcons.switchRoom,
+      subtitle: autoRoomFallbackLabel(source),
+      busy: _fetching,
+      onTap: () => unawaited(_choose()),
+    );
+  }
+}
