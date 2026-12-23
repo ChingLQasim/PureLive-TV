@@ -1,21 +1,21 @@
 {
-  "version": "0.1.0",
-  "build_number": 1,
-  "version_num": 1000001,
-  "version_desc": "PureLive TV 首个独立测试版（Android TV arm64-v8a，支持哔哩哔哩/斗鱼/虎牙/抖音）",
+  "version": "0.1.1",
+  "build_number": 2,
+  "version_num": 1010002,
+  "version_desc": "统一 Android TV 应用显示名称为 Pure Live TV，优化发布 CI 流程",
   "prerelease": true,
-  "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.1.0+1",
+  "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.1.1+2",
   "android_abis": [
     "arm64-v8a"
   ],
   "platforms": {
     "android": {
-      "version": "0.1.0",
-      "build_number": 1,
-      "version_num": 1000001,
-      "version_desc": "PureLive TV 首个独立测试版（Android TV arm64-v8a，支持哔哩哔哩/斗鱼/虎牙/抖音）",
+      "version": "0.1.1",
+      "build_number": 2,
+      "version_num": 1010002,
+      "version_desc": "统一 Android TV 应用显示名称为 Pure Live TV，优化发布 CI 流程",
       "prerelease": true,
-      "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.1.0+1",
+      "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.1.1+2",
       "android_abis": [
         "arm64-v8a"
       ]
