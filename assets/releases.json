@@ -1,5 +1,32 @@
 [
   {
+    "version": "0.1.1",
+    "build_number": 2,
+    "title": "PureLive TV v0.1.1+2",
+    "date": "2026-12-23",
+    "github": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.1.1+2",
+    "author": {
+      "name": "ChingLQasim",
+      "avatar": "https://github.com/ChingLQasim.png",
+      "profile": "https://github.com/ChingLQasim"
+    },
+    "changelog": "统一 Android TV 应用显示名称为 Pure Live TV，优化发布 CI 流程",
+    "files": [
+      {
+        "name": "SHA256SUMS.txt",
+        "size": "0.00mb",
+        "downloads": 0,
+        "url": "https://github.com/ChingLQasim/PureLive-TV/releases/download/v0.1.1+2/SHA256SUMS.txt"
+      },
+      {
+        "name": "PureLive-0.1.1-2-android-arm64-v8a-release.apk",
+        "size": "0.00mb",
+        "downloads": 0,
+        "url": "https://github.com/ChingLQasim/PureLive-TV/releases/download/v0.1.1+2/PureLive-0.1.1-2-android-arm64-v8a-release.apk"
+      }
+    ]
+  },
+  {
     "version": "0.1.0",
     "build_number": 1,
     "title": "PureLive TV v0.1.0+1",

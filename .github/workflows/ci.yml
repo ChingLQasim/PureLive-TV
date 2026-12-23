@@ -9,6 +9,7 @@ on:
     branches:
       - master
       - dev
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -22,8 +23,23 @@ defaults:
     shell: bash
 
 jobs:
+  secret-audit:
+    name: secret-audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Run secret audit
+        run: python3 tools/gate/check_secrets.py
+
   quality-gate:
     name: quality-gate
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

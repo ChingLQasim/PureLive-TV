@@ -67,7 +67,7 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
     buildTypes {
         release {
             applicationIdSuffix = ".ac"
-            manifestPlaceholders["appLabel"] = "pure-live-ac-${flutter.versionName}"
+            manifestPlaceholders["appLabel"] = "Pure Live TV"
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
