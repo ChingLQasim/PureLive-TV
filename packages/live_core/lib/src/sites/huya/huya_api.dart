@@ -17,6 +17,23 @@ import 'package:meta/meta.dart';
 
 const _site = 'huya';
 const _web = 'https://www.huya.com';
+const _udbHost = 'udblgn.huya.com';
+
+/// State of a Huya UDB QR login poll. Every state is a step of the flow, not
+/// a failure.
+enum HuyaQrState {
+  /// Stage 0 or 4: waiting for the user to scan.
+  waiting,
+
+  /// Stage 1: scanned, waiting for confirmation on the phone.
+  scanned,
+
+  /// Stage 2 or 3: confirmed; auth cookies are issued.
+  confirmed,
+
+  /// Stage 5, 6, 7 or 8: expired, invalid, cancelled or blocked.
+  expired,
+}
 
 /// Why an AntiCode could not be signed.
 enum HuyaSignFailure {
@@ -1089,6 +1106,117 @@ abstract final class HuyaApi {
       }
     }
     return _roomId(RegExp(r'"profileRoom"\s*:\s*"?(\d+)"?').firstMatch(html)?.group(1));
+  }
+
+  // QR Login (UDB) ------------------------------------------------------------
+
+  /// Request body for `udblgn.huya.com/qrLgn/getQrId` (`uri: 70001`).
+  static Map<String, Object?> qrIdRequest({required String requestId}) => {
+    'uri': '70001',
+    'version': '2.2',
+    'context': 'WB---',
+    'appId': '5002',
+    'lcid': '2052',
+    'byPass': '3',
+    'sdid': '',
+    'requestId': requestId,
+    'data': const <String, Object?>{},
+  };
+
+  /// Parses `udblgn.huya.com/qrLgn/getQrId` → `data.qrId`.
+  static String qrId(String body, {int status = 200}) {
+    final root = _json(body, status: status, what: 'qrLgn/getQrId');
+    final code = jsonInt(root['returnCode']);
+    if (code != 0) throw ApiChanged(_site, 'qrLgn/getQrId: returnCode $code');
+    final id = jsonString(_object(root['data'])?['qrId'])?.trim() ?? '';
+    if (id.isEmpty) throw ApiChanged(_site, 'qrLgn/getQrId: missing qrId (${_snippet(body)})');
+    return id;
+  }
+
+  /// PNG QR image URL for [qrId].
+  static Uri qrImageUri(String qrId) => Uri.https(_udbHost, '/qrLgn/getQrImg', {'k': qrId});
+
+  /// Request body for `udblgn.huya.com/qrLgn/tryQrLogin` (`uri: 70003`).
+  static Map<String, Object?> qrPollRequest({required String qrId, required String requestId}) => {
+    'uri': '70003',
+    'version': '2.2',
+    'context': 'WB---',
+    'appId': '5002',
+    'lcid': '2052',
+    'byPass': '3',
+    'sdid': '',
+    'requestId': requestId,
+    'data': {'qrId': qrId, 'remember': '1', 'behavior': '', 'page': '$_web/'},
+  };
+
+  /// Parses `udblgn.huya.com/qrLgn/tryQrLogin` (`stage` 0/4 waiting, 1 scanned,
+  /// 2/3 confirmed, 5–8 expired/cancelled).
+  static ({HuyaQrState state, List<Uri> domainUrls, String? uid, String? biztoken}) qrPoll(
+    String body, {
+    int status = 200,
+  }) {
+    final root = _json(body, status: status, what: 'qrLgn/tryQrLogin');
+    final code = jsonInt(root['returnCode']);
+    if (code != 0) throw ApiChanged(_site, 'qrLgn/tryQrLogin: returnCode $code');
+    final data = _object(root['data']);
+    final stage = jsonInt(data?['stage']);
+    final state = switch (stage) {
+      0 || 4 => HuyaQrState.waiting,
+      1 => HuyaQrState.scanned,
+      2 || 3 => HuyaQrState.confirmed,
+      5 || 6 || 7 || 8 => HuyaQrState.expired,
+      _ => throw ApiChanged(_site, 'qrLgn/tryQrLogin: unknown stage $stage (${_snippet(body)})'),
+    };
+    final domainUrls = <Uri>[];
+    for (final entry in _list(data?['domainUrlList'])) {
+      final raw = entry is String ? entry.trim() : null;
+      if (raw == null || raw.isEmpty) continue;
+      final uri = Uri.tryParse(raw);
+      if (uri == null || !uri.isScheme('https')) continue;
+      final host = uri.host.toLowerCase();
+      if (host == 'huya.com' || host.endsWith('.huya.com')) domainUrls.add(uri);
+    }
+    final rawUid = jsonInt(data?['uid']);
+    final uid = rawUid != null && rawUid > 0 ? '$rawUid' : null;
+    final biztoken = jsonString(data?['biztoken'])?.trim();
+    return (
+      state: state,
+      domainUrls: List.unmodifiable(domainUrls),
+      uid: uid,
+      biztoken: biztoken != null && biztoken.isNotEmpty ? biztoken : null,
+    );
+  }
+
+  /// Merges `Set-Cookie` headers over [existing], ignoring empty or `deleted`
+  /// values, and fills `yyuid` / `udb_biztoken` from fallbacks when absent.
+  static String mergeSetCookies(
+    Iterable<String> setCookieHeaders, {
+    String existing = '',
+    String? fallbackUid,
+    String? fallbackBiztoken,
+  }) {
+    final map = <String, String>{};
+    void addPair(String raw) {
+      final clean = raw.replaceAll(RegExp(r'[\u0000-\u001F\u007F]'), '').trim();
+      final eq = clean.indexOf('=');
+      if (eq <= 0) return;
+      final name = clean.substring(0, eq).trim();
+      final value = clean.substring(eq + 1).trim();
+      if (name.isEmpty || value.isEmpty || value.toLowerCase() == 'deleted') return;
+      map[name] = value;
+    }
+
+    existing.split(';').forEach(addPair);
+    for (final header in setCookieHeaders) {
+      addPair(header.split(';').first);
+    }
+    if (fallbackUid != null && fallbackUid.trim().isNotEmpty && !map.containsKey('yyuid')) {
+      map['yyuid'] = fallbackUid.trim();
+    }
+    if (fallbackBiztoken != null && fallbackBiztoken.trim().isNotEmpty && !map.containsKey('udb_biztoken')) {
+      map['udb_biztoken'] = fallbackBiztoken.trim();
+    }
+    return [for (final entry in map.entries) '${entry.key}=${entry.value}'].join('; ');
   }
 
   // WUP -----------------------------------------------------------------------

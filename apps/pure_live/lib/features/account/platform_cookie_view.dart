@@ -237,6 +237,16 @@ class _PlatformCookieViewState extends ConsumerState<PlatformCookieView> {
     if (mounted && _actions.cookieOf(_id) != before) await _reloadStored();
   }
 
+  /// Opens the platform's pure QR login page and refreshes when a cookie is
+  /// saved (returning null so [CookieEditorScaffold] does not save twice).
+  Future<String?> _openQrLogin() async {
+    final before = _actions.cookieOf(_id);
+    final route = _id == SiteIds.huya ? RoutePath.kHuyaQRLogin : RoutePath.kDouyinQRLogin;
+    await openSettingsDestination<Object?>(context, route);
+    if (mounted && _actions.cookieOf(_id) != before) await _reloadStored();
+    return null;
+  }
+
   /// The remembered sign-ins (Bilibili with a login or a remembered one).
   Widget? _accounts(AccountSnapshot stored) {
     if (_id != SiteIds.bilibili) return null;
@@ -294,10 +304,13 @@ class _PlatformCookieViewState extends ConsumerState<PlatformCookieView> {
         multiline: true,
       ),
       verifiesOnSave: _online,
-      // K01.3: the platform's own sign-in page (Bilibili has its own).
-      onWebLogin: _id != SiteIds.bilibili && hasPlatformWebLogin(_id)
-          ? () => openPlatformWebLogin(context, platform)
-          : null,
+      // Huya and Douyin open their pure QR login views; other platforms keep
+      // the in-app web login fallback.
+      onWebLogin: _id == SiteIds.huya || _id == SiteIds.douyin
+          ? _openQrLogin
+          : (_id != SiteIds.bilibili && hasPlatformWebLogin(_id)
+                ? () => openPlatformWebLogin(context, platform)
+                : null),
       hasStored: accountStored(stored),
       onSave: _save,
       onSignOut: _signOut,

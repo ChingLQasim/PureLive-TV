@@ -31,14 +31,14 @@ void main() {
     expect(douyu.signedIn(['acf_did', 'acf_auth']), isTrue);
     expect(platformWebLogins[SiteIds.douyin]!.signedIn(['ttwid', 'sessionid']), isTrue);
     expect(platformWebLogins[SiteIds.douyin]!.signedIn(['ttwid', '__ac_nonce']), isFalse);
-    // The pages whose sign-in opens from their header's "登录".
+    // Both Huya and Douyin now point directly at their standalone login pages.
+    expect(platformWebLogins[SiteIds.huya]!.page.toString(), 'https://i.huya.com/');
+    expect(platformWebLogins[SiteIds.huya]!.tapSignIn, isFalse);
     expect(
-      [
-        for (final MapEntry(:key, :value) in platformWebLogins.entries)
-          if (value.tapSignIn) key,
-      ],
-      [SiteIds.huya, SiteIds.douyin],
+      platformWebLogins[SiteIds.douyin]!.page.toString(),
+      'https://www.douyin.com/login_page?service=https%3A%2F%2Flive.douyin.com',
     );
+    expect(platformWebLogins[SiteIds.douyin]!.tapSignIn, isFalse);
   });
 
   test("the cookies of a whole site are cleared, not only the sign-in host's", () {

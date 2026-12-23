@@ -89,6 +89,12 @@ abstract final class RoutePath {
   /// Bilibili web login.
   static const kBiliBiliWebLogin = '/bilibili_web_login';
 
+  /// Huya pure QR login.
+  static const kHuyaQRLogin = '/huya_qr_login';
+
+  /// Douyin pure QR login.
+  static const kDouyinQRLogin = '/douyin_qr_login';
+
   /// Toolbox (open a link).
   static const kToolbox = '/tool_box';
 

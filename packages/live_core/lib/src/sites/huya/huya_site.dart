@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:live_core/src/json.dart';
 import 'package:live_core/src/links.dart';
@@ -890,6 +891,84 @@ final class HuyaSite extends LiveSite
     } on NetworkFailure {
       return null;
     }
+  }
+
+  // Account / QR login (UDB) --------------------------------------------------
+
+  /// Requests a new Huya UDB QR login code and downloads its PNG bytes.
+  Future<({String qrId, String sessionCookie, Uint8List imageBytes})> qrCode() async {
+    const headers = {'user-agent': HuyaApi.userAgent, 'accept': '*/*', 'origin': _web, 'referer': '$_web/'};
+    final response = await _send(
+      LiveRequest.json(
+        site: _site,
+        url: Uri.https('udblgn.huya.com', '/qrLgn/getQrId'),
+        json: HuyaApi.qrIdRequest(requestId: '${_now().millisecondsSinceEpoch}'),
+        headers: headers,
+      ),
+    );
+    final qrId = HuyaApi.qrId(response.text, status: response.status);
+    final sessionCookie = HuyaApi.mergeSetCookies(response.headers['set-cookie'] ?? const <String>[]);
+    final image = await _send(
+      LiveRequest(
+        site: _site,
+        url: HuyaApi.qrImageUri(qrId),
+        headers: {
+          'user-agent': HuyaApi.userAgent,
+          'referer': '$_web/',
+          if (sessionCookie.isNotEmpty) 'cookie': sessionCookie,
+        },
+      ),
+    );
+    if (image.status != 200 || image.bytes.isEmpty) {
+      throw ApiChanged(_site, 'qrLgn/getQrImg: HTTP ${image.status}, ${image.bytes.length} bytes');
+    }
+    return (qrId: qrId, sessionCookie: sessionCookie, imageBytes: Uint8List.fromList(image.bytes));
+  }
+
+  /// Polls a Huya UDB QR login code; when confirmed, returns merged auth
+  /// cookies from `tryQrLogin` and any `huya.com` domain exchange URLs.
+  Future<({HuyaQrState state, String? cookie})> qrPoll({required String qrId, required String sessionCookie}) async {
+    final response = await _send(
+      LiveRequest.json(
+        site: _site,
+        url: Uri.https('udblgn.huya.com', '/qrLgn/tryQrLogin'),
+        json: HuyaApi.qrPollRequest(qrId: qrId, requestId: '${_now().millisecondsSinceEpoch}'),
+        headers: {
+          'user-agent': HuyaApi.userAgent,
+          'accept': '*/*',
+          'origin': _web,
+          'referer': '$_web/',
+          if (sessionCookie.isNotEmpty) 'cookie': sessionCookie,
+        },
+      ),
+    );
+    final parsed = HuyaApi.qrPoll(response.text, status: response.status);
+    if (parsed.state != HuyaQrState.confirmed) return (state: parsed.state, cookie: null);
+    var merged = HuyaApi.mergeSetCookies(response.headers['set-cookie'] ?? const <String>[]);
+    for (final uri in parsed.domainUrls) {
+      try {
+        final exchange = await _send(
+          LiveRequest(
+            site: _site,
+            url: uri,
+            headers: {'user-agent': HuyaApi.userAgent, 'referer': '$_web/', if (merged.isNotEmpty) 'cookie': merged},
+          ),
+        );
+        merged = HuyaApi.mergeSetCookies(exchange.headers['set-cookie'] ?? const <String>[], existing: merged);
+      } on Object {
+        // Best-effort domain cookie exchange; keep cookies already obtained.
+      }
+    }
+    merged = HuyaApi.mergeSetCookies(
+      const <String>[],
+      existing: merged,
+      fallbackUid: parsed.uid,
+      fallbackBiztoken: parsed.biztoken,
+    );
+    if (merged.isEmpty) {
+      throw const ApiChanged(_site, 'qrLgn/tryQrLogin: confirmed without cookies');
+    }
+    return (state: HuyaQrState.confirmed, cookie: merged);
   }
 
   // Links ---------------------------------------------------------------------

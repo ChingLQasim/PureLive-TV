@@ -1,32 +1,28 @@
-# 仓库说明
+# PureLive-TV 仓库说明
 
-**当前维护方针（D-092，2026-11-03）：恢复接收功能需求与维护者开发，恢复公开直播回放维护。用户可以提交功能请求，不要求先提供PR；采纳、设计、实现和发布仍按验证结果推进。先读 [维护方针](MAINTENANCE.md)。此前D-088冻结及D-089至D-091的本轮限定限制已由本次直接指令覆盖；历史记录保留。**
+独立维护的 Android TV（`arm64-v8a`）直播聚合客户端，基于上游 `wzgrx/PureLive`（AGPLv3）精简重构而来，仅保留 **哔哩哔哩 / 斗鱼 / 虎牙 / 抖音** 四个平台。
 
-纯粹直播（Pure Live）4.x：在 3.x（`v3.2.11`）的代码上重构的第三方直播聚合应用。4.0.0（Android）已发布。
+## 分支与 CI / 发布模型
 
-**文档入口：[docs/README.md](docs/README.md)。** 进度看 [docs/STATUS.md](docs/STATUS.md)，做法看 [docs/PROCESS.md](docs/PROCESS.md)，决定看 [docs/DECISIONS.md](docs/DECISIONS.md)。全部任务登记在 [docs/tasks.toml](docs/tasks.toml)，分成 20 组（字母 A～Z，界面设计 A 排第一）。
+- **`dev`**：日常开发分支；禁止直接向受保护的 `master` 提交或强推。
+- **`master`**：默认发布分支，已开启分支保护（必需检查为快速 `secret-audit`，仓库已启用 `auto-merge`）。
+  - 创建 PR 后使用 `gh pr merge --auto --merge`（保留 `dev` 分支）。
+  - `.github/workflows/ci.yml` 自动运行 `secret-audit`；全量 `quality-gate` 仅在手动触发 `workflow_dispatch` 时运行。
+- **`update-feed`**：独立的自动更新元数据分支，由 `Release Android TV` 工作流在发布后自动写入经 `integrity_manifest.py validate` 校验的 `assets/version.json` 和 `assets/releases.json`（客户端从该分支拉取更新，不再读取 `master`）。
 
-## 接到一个任务时
+## 版本号与发布不变量
 
-1. 在 [docs/STATUS.md](docs/STATUS.md) 或 [docs/TASKS.md](docs/TASKS.md) 找到任务编号（例如 `A07.13`），读它文件夹里的 `brief.md`（任务书）、`README.md`（设计或说明）、`record.md`（记录）。
-2. 读 [docs/PROCESS.md](docs/PROCESS.md)：分阶段做（第 5 节）、新功能（第 6 节）、合并审查（第 8 节）、规则汇总（第 14 节）。
-3. 读规范：[docs/specs/ENGINEERING.md](docs/specs/ENGINEERING.md)，界面任务再读 [docs/specs/UI.md](docs/specs/UI.md)。
-4. 在自己的分支上做（`ai/<任务编号>` 或本机工作区），提交信息以 `[<任务编号>]` 开头；不推 master。
-5. 做不完时按 PROCESS 第 5.2 节停下：提交、在 `record.md` 写“停在哪”、更新登记表。
+- **三处同步**：修改版本时必须同步更新：
+  1. `apps/pure_live/pubspec.yaml`（`version: <ver>+<build>`）
+  2. `apps/pure_live/lib/shared/version/app_version.dart`（`pubspecVersion`、`pubspecBuild`）
+  3. 基准 `assets/version.json` 与 `assets/releases.json`（`version_num = major*1e8 + minor*1e6 + patch*1e4 + build`）
+- **测试版规则**：`major == 0` 时工作流自动设为 `prerelease: true` 并使用 `gh release create --prerelease`（**禁止**与 `--latest` 同时传递）。
+- **应用标识不变量**：保持 `applicationId = "com.mystyle.purelive.ac"`、release 显示名 `android:label = "Pure Live TV"`、`namespace = "com.mystyle.purelive"` 及固定 release 签名不变，确保后续无损覆盖升级。
+- **安装包命名**：Release 资产文件名 `PureLive-<version>-<build>-android-arm64-v8a-release.apk` 被 `update_feed.dart` 与 `integrity_manifest.py` 绑定校验，**不可去掉版本号**。
+- **测试断言注意**：若当前 `appVersion` 为 `0.x`，版本测试中用于代表“更旧版本”的样例必须使用 `0.0.9` 等真正低于 `appVersion` 的版本号。
 
-## 目录
+## 安全红线
 
-- `apps/pure_live`：应用（Android、Windows、电视模式；Linux 工程还没生成，见 X02.1）。
-- `packages/`：`live_core`（平台）、`live_net`（网络）、`live_danmaku`（弹幕）、`live_media`、`live_player`（播放）、`live_record`（录制）、`live_store`（存储和迁移）、`live_ui`（设计系统）、`live_iptv`、`live_cast`、`live_vod`。分层和依赖方向见 [docs/specs/ENGINEERING.md](docs/specs/ENGINEERING.md) 第 4 节。
-- `tools/gate/`：门禁；`tools/docs/`：文档生成和检查；`tools/ui/`：清点和效果图工具；`tools/check_latest/`：工具链检查；`tools/ffmpeg_kit/`：录制用的 FFmpeg 包；`tools/timeshift/`：时间炸弹检查；`tools/brotli/`：Brotli 测试向量生成；`tools/live_cli/`：平台巡检；`tools/device/`：真机点按和截图（带前台检查）；`tools/coverage/`：测试覆盖率。
-- `assets/version.json`、`assets/releases.json`：已安装的 3.x 从 master 读取检查更新，只在发布时修改，不能删。
-
-## 必须遵守
-
-- 3.x 是功能和操作习惯的基线；先找根因再改；各处一致（同一个功能各布局是同一个组件）。
-- 用户看得到的文字一律中文（`apps/pure_live/assets/translations/zh.json` 和 `en.json` 都加，按键名排序，4 空格缩进）；代码、注释、提交信息用英文。
-- 推送前 `bash tools/gate/gate.sh --all` 必须通过（日志里有 `gate: passed`）；不强推；版本号只在发布时改。
-- 只在本机构建；签名文件和密钥不进 git；不把真实 Cookie、账号、客户端地址写进仓库。
-- 不碰用户的 3.x 安装和数据（手机上的 `com.mystyle.purelive`、Windows 上 `D:\Soft` 下的安装）；测试包是 `com.mystyle.purelive.v4dev`。
-- 测试里的定时器至少 1 秒；测试不访问真实平台。
-- 改了任务状态就改 [docs/tasks.toml](docs/tasks.toml) 并运行 `python3 tools/docs/docs.py`。
+- 签名文件、`key.properties`、密钥口令、Token、真实 Cookie 与内网 IP 绝不进入 Git；每次推送前必须通过 `tools/gate/check_secrets.py`。
+- 涉及更换签名或卸载设备端旧包前，必须确认公共目录已导出含敏感数据的 `.json.gz` 备份并完成结构校验（禁止打印 Cookie 明文）。
+- 保留 AGPLv3 `LICENSE` 及 `README.md` / `README.en.md` 中对 `wzgrx/PureLive` 的署名。

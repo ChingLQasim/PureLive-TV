@@ -62,18 +62,16 @@ final Map<String, PlatformWebLogin> platformWebLogins = {
     desktop: true,
   ),
   SiteIds.huya: PlatformWebLogin(
-    page: Uri.https('www.huya.com', '/'),
+    page: Uri.https('i.huya.com', '/'),
     domains: [Uri.https('www.huya.com'), Uri.https('udblgn.huya.com')],
     signals: const {'udb_biztoken', 'yyuid'},
     desktop: true,
-    tapSignIn: true,
   ),
   SiteIds.douyin: PlatformWebLogin(
-    page: Uri.https('live.douyin.com', '/'),
-    domains: [Uri.https('live.douyin.com'), Uri.https('www.douyin.com')],
+    page: Uri.https('www.douyin.com', '/login_page', {'service': 'https://live.douyin.com'}),
+    domains: [Uri.https('live.douyin.com'), Uri.https('www.douyin.com'), Uri.https('sso.douyin.com')],
     signals: const {'sessionid', 'sessionid_ss'},
     desktop: true,
-    tapSignIn: true,
   ),
 };
 

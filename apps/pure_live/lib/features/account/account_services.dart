@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:developer';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
@@ -43,9 +44,23 @@ final Provider<AccountVerifier> accountVerifierProvider = Provider<AccountVerifi
   };
 });
 
+/// The Huya UDB QR login calls (`HuyaSite.qrCode`, `HuyaSite.qrPoll`).
+abstract interface class HuyaQrApi {
+  /// A new code: `qrId`, temporary session cookie, and PNG image bytes.
+  Future<({String qrId, String sessionCookie, Uint8List imageBytes})> qrCode();
+
+  /// One poll of [qrId]; `cookie` is populated once confirmed.
+  Future<({HuyaQrState state, String? cookie})> qrPoll({required String qrId, required String sessionCookie});
+}
+
 /// The Bilibili QR login (tests replace it).
 final Provider<BilibiliQrApi> bilibiliQrApiProvider = Provider<BilibiliQrApi>(
   (ref) => _SiteQrApi(ref.watch(sitesProvider).of(SiteIds.bilibili) as BilibiliSite),
+);
+
+/// The Huya QR login (tests replace it).
+final Provider<HuyaQrApi> huyaQrApiProvider = Provider<HuyaQrApi>(
+  (ref) => _SiteHuyaQrApi(ref.watch(sitesProvider).of(SiteIds.huya) as HuyaSite),
 );
 
 /// Douyu's renewal (tests replace it).
@@ -84,6 +99,19 @@ final class _SiteQrApi implements BilibiliQrApi {
 
   @override
   Future<({BilibiliQrState state, String? cookie})> qrPoll(String key) => _site.qrPoll(key);
+}
+
+final class _SiteHuyaQrApi implements HuyaQrApi {
+  new(this._site);
+
+  final HuyaSite _site;
+
+  @override
+  Future<({String qrId, String sessionCookie, Uint8List imageBytes})> qrCode() => _site.qrCode();
+
+  @override
+  Future<({HuyaQrState state, String? cookie})> qrPoll({required String qrId, required String sessionCookie}) =>
+      _site.qrPoll(qrId: qrId, sessionCookie: sessionCookie);
 }
 
 /// The account writes, all in `LiveStore` (3.x `CookieSettingsController`
