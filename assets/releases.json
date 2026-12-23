@@ -1,5 +1,34 @@
 [
   {
+    "version": "0.2.0",
+    "build_number": 3,
+    "title": "PureLive TV v0.2.0+3",
+    "date": "2026-12-23",
+    "github": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.2.0+3",
+    "author": {
+      "name": "ChingLQasim",
+      "avatar": "https://github.com/ChingLQasim.png",
+      "profile": "https://github.com/ChingLQasim"
+    },
+    "changelog": "## What's Changed\n* feat(account): 新增虎牙与抖音纯扫码登录并发布 v0.2.0+3 by @ChingLQasim in https://github.com/ChingLQasim/PureLive-TV/pull/3\n\n\n**Full Changelog**: https://github.com/ChingLQasim/PureLive-TV/compare/v0.1.1+2...v0.2.0+3",
+    "files": [
+      {
+        "name": "SHA256SUMS.txt",
+        "size": "0.00mb",
+        "downloads": 0,
+        "url": "https://github.com/ChingLQasim/PureLive-TV/releases/download/v0.2.0+3/SHA256SUMS.txt"
+      },
+      {
+        "name": "PureLive-0.2.0-3-android-arm64-v8a-release.apk",
+        "size": "56.33mb",
+        "downloads": 0,
+        "url": "https://github.com/ChingLQasim/PureLive-TV/releases/download/v0.2.0+3/PureLive-0.2.0-3-android-arm64-v8a-release.apk",
+        "size_bytes": 59065410,
+        "sha256": "13abf5781d46198f14fadaf023b9ea81a99899d1cafcfbd4fa63c141b9424ab5"
+      }
+    ]
+  },
+  {
     "version": "0.1.1",
     "build_number": 2,
     "title": "PureLive TV v0.1.1+2",
