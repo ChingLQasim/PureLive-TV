@@ -667,7 +667,7 @@ void main() {
     final context = tester.element(find.text('home'));
     for (final info in <UpdateInfo?>[
       null,
-      const UpdateInfo(version: '1.0.0', buildNumber: 99999),
+      const UpdateInfo(version: '0.0.9', buildNumber: 99999),
       UpdateInfo(version: appVersion, buildNumber: appBuild),
       const UpdateInfo(version: '9.0.0', buildNumber: 1),
     ]) {

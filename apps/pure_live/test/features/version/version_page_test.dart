@@ -70,8 +70,14 @@ UpdateInfo _newer() => UpdateInfo.fromJson({
   'version': '9.0.0',
   'build_number': _offeredBuild,
   'version_desc': '## 新功能\n- **更快**的播放',
+  'android_abis': const ['arm64-v8a', 'armeabi-v7a', 'x86_64'],
   'platforms': const <String, Object?>{},
 }, platform: 'android');
+
+List<ReleaseInfo> _historyFixture() => [
+  ...parseReleases(_releasesJson()),
+  const ReleaseInfo(version: '3.2.11', date: '2026-09-27', changelog: '# v3.2.11\n- 历史版本'),
+];
 
 List<ReleaseInfo> _historyWith9() => [
   ReleaseInfo(
@@ -179,10 +185,9 @@ void main() {
     final offered = android.version;
     final installed = _declaredInstalled();
     expect(android.newerThan(installed.version, installed.build), isFalse, reason: 'never ahead of this tree');
-    expect(android.androidAbis, {'arm64-v8a', 'armeabi-v7a', 'x86_64'});
+    expect(android.androidAbis, {'arm64-v8a'});
+    expect(android.prerelease, isTrue);
     expect(android.isNewer, isFalse);
-    // A platform block overrides the top level; the release is on Linux,
-    // macOS and iOS too (5.4.1 brought the Apple platforms back from 3.2.10).
     for (final platform in ['linux', 'macos', 'ios']) {
       expect(UpdateInfo.fromJson(_versionJson(), platform: platform).version, offered, reason: platform);
     }
@@ -194,19 +199,34 @@ void main() {
       expect(releases[i - 1].date.compareTo(releases[i].date), greaterThanOrEqualTo(0));
     }
     final packages = platformPackages('android', android, releases.first.files);
-    expect([for (final (title, _) in packages) title], ['arch_arm64', 'arch_arm32', 'arch_x86_64']);
+    expect([for (final (title, _) in packages) title], ['arch_arm64']);
     expect(packages.first.$2.name, contains('arm64-v8a'));
-    // The release is on Windows too, with the installer and the portable ZIP.
+    // Synthetic desktop package selection checks remain covered.
     final windowsInfo = UpdateInfo.fromJson(_versionJson(), platform: 'windows');
     expect(windowsInfo.version, offered);
-    final windows = platformPackages(
-      'windows',
-      windowsInfo,
-      releases.firstWhere((release) => release.version == windowsInfo.version).files,
-    );
+    final windows = platformPackages('windows', windowsInfo, const [
+      ReleaseFile(
+        name: 'PureLive-5.0.0-5100-windows-x64-setup.exe',
+        size: '',
+        downloads: 0,
+        url: 'https://example.com/setup.exe',
+      ),
+      ReleaseFile(
+        name: 'PureLive-5.0.0-5100-windows-x64-portable.zip',
+        size: '',
+        downloads: 0,
+        url: 'https://example.com/portable.zip',
+      ),
+    ]);
     expect([for (final (title, _) in windows) title], containsAll(['exe_installer', 'portable_package']));
-    // The macOS card offers the disk image of the same release.
-    final macos = platformPackages('macos', windowsInfo, releases.first.files);
+    final macos = platformPackages('macos', windowsInfo, const [
+      ReleaseFile(
+        name: 'PureLive-5.0.0-5100-macos-universal.dmg',
+        size: '',
+        downloads: 0,
+        url: 'https://example.com/app.dmg',
+      ),
+    ]);
     expect(
       [for (final (title, file) in macos) '$title ${file.name.endsWith('-macos-universal.dmg')}'],
       ['macos_package true'],
@@ -341,7 +361,7 @@ void main() {
 
   testWidgets('Y02.2: older metadata is not latest and offers no in-app downgrade', (tester) async {
     final feed = _FakeFeed(
-      info: const UpdateInfo(version: '1.0.0', buildNumber: 99999),
+      info: const UpdateInfo(version: '0.0.9', buildNumber: 99999),
       history: _historyWith9(),
     );
     await _pump(tester, const VersionPage(route: RouteArgs(RoutePath.kVersionPage)), feed);
@@ -432,7 +452,7 @@ void main() {
   });
 
   testWidgets('the release history lists releases and opens one', (tester) async {
-    final feed = _FakeFeed(history: parseReleases(_releasesJson()));
+    final feed = _FakeFeed(history: _historyFixture());
     await _pump(tester, const AboutPage(route: RouteArgs(RoutePath.kVersionHistory)), feed);
     expect(find.byKey(const ValueKey('release-history-mobile-list')), findsOneWidget);
     // The list grows with every release: scroll until the oldest is built.
@@ -744,7 +764,7 @@ void main() {
   });
 
   testWidgets('the release history shows both panes on a wide window', (tester) async {
-    final feed = _FakeFeed(history: parseReleases(_releasesJson()));
+    final feed = _FakeFeed(history: _historyFixture());
     await _pump(tester, const AboutPage(route: RouteArgs(RoutePath.kVersionHistory)), feed, width: 1200);
     expect(find.byKey(const ValueKey('release-history-desktop-layout')), findsOneWidget);
     // The newest release is open first.

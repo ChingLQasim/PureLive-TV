@@ -1,7 +1,7 @@
 name: pure_live
 description: "Pure Live (Android TV, 4-platform edition: Bilibili, Douyu, Huya, Douyin)."
 publish_to: none
-version: 6.0.0+6000
+version: 0.1.0+1
 
 environment:
   sdk: ^3.14.0
