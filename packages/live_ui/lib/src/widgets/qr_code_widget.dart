@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:live_ui/src/icons/app_icons.dart';
 import 'package:live_ui/src/theme/live_colors.dart';
 import 'package:live_ui/src/theme/metrics.dart';
@@ -111,8 +113,9 @@ enum QrCodeStatus {
 class QrCodeCard extends StatelessWidget {
   /// Creates the card.
   const new({
-    required this.data,
     required this.status,
+    this.data,
+    this.imageBytes,
     this.size = 200,
     this.message,
     this.actionLabel,
@@ -123,6 +126,9 @@ class QrCodeCard extends StatelessWidget {
 
   /// The text encoded; null while there is none yet.
   final String? data;
+
+  /// Raw PNG/image bytes returned directly by a platform QR endpoint.
+  final Uint8List? imageBytes;
 
   /// The state.
   final QrCodeStatus status;
@@ -187,6 +193,7 @@ class QrCodeCard extends StatelessWidget {
       ],
     };
     final code = data;
+    final bytes = imageBytes;
     return Center(
       child: Container(
         key: const ValueKey('qr-card'),
@@ -202,7 +209,19 @@ class QrCodeCard extends StatelessWidget {
             dimension: size,
             child: Stack(
               children: [
-                if (code != null && code.isNotEmpty)
+                if (bytes != null && bytes.isNotEmpty)
+                  Container(
+                    key: const ValueKey('qr-code-image'),
+                    color: QrColors.paper,
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    child: Image.memory(
+                      bytes,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.none,
+                      gaplessPlayback: true,
+                    ),
+                  )
+                else if (code != null && code.isNotEmpty)
                   QrCodeWidget(key: const ValueKey('qr-code'), data: code, size: size)
                 else
                   Positioned.fill(

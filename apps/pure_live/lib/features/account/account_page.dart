@@ -4,7 +4,9 @@ import 'package:pure_live/features/account/account_list_view.dart';
 import 'package:pure_live/features/account/account_platforms.dart';
 import 'package:pure_live/features/account/bilibili_qr_login.dart';
 import 'package:pure_live/features/account/bilibili_web_login.dart';
+import 'package:pure_live/features/account/douyin_qr_login.dart';
 import 'package:pure_live/features/account/douyu_cookie_view.dart';
+import 'package:pure_live/features/account/huya_qr_login.dart';
 import 'package:pure_live/features/account/platform_cookie_view.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
@@ -40,6 +42,8 @@ class AccountPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final path = route.path;
     if (path == RoutePath.kBiliBiliQRLogin) return BilibiliQrLoginView(onBack: onBack);
+    if (path == RoutePath.kHuyaQRLogin) return HuyaQrLoginView(onBack: onBack);
+    if (path == RoutePath.kDouyinQRLogin) return DouyinQrLoginView(onBack: onBack);
     // The web (SMS) login needs the in-app browser; without it the route
     // shows the cookie page with the explanation.
     if (path == RoutePath.kBiliBiliWebLogin && InAppWeb.available) return BilibiliWebLoginView(onBack: onBack);

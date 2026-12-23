@@ -134,6 +134,10 @@ class _AccountListViewState extends ConsumerState<AccountListView> {
       } else {
         path = RoutePath.kBiliBiliQRLogin;
       }
+    } else if (platform.id == SiteIds.huya && !stored) {
+      path = RoutePath.kHuyaQRLogin;
+    } else if (platform.id == SiteIds.douyin && !stored) {
+      path = RoutePath.kDouyinQRLogin;
     } else if (platform.route case final route?) {
       path = route;
     } else {

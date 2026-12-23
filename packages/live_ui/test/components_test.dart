@@ -390,9 +390,7 @@ void main() {
         );
         expect((paper.decoration! as BoxDecoration).color, QrColors.paper);
       }
-      await tester.pumpWidget(
-        _app(QrCodeCard(data: null, status: QrCodeStatus.expired, actionLabel: '刷新', onAction: () {})),
-      );
+      await tester.pumpWidget(_app(QrCodeCard(status: QrCodeStatus.expired, actionLabel: '刷新', onAction: () {})));
       expect(find.widgetWithText(FilledButton, '刷新'), findsOneWidget);
     });
   });
