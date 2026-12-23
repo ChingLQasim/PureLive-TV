@@ -38,8 +38,8 @@ void main() {
       final http = _Http((request) async => request.url.path.endsWith('releases.json') ? [] : _version('9.0.0'));
       await UpdateFeed(http, githubOrigin: githubOrigin).check();
       expect(http.requests.map((request) => request.url.path).toSet(), {
-        '/ChingLQasim/PureLive-TV/master/assets/version.json',
-        '/ChingLQasim/PureLive-TV/master/assets/releases.json',
+        '/ChingLQasim/PureLive-TV/update-feed/assets/version.json',
+        '/ChingLQasim/PureLive-TV/update-feed/assets/releases.json',
       });
       expect(http.requests, hasLength(2));
       expect(

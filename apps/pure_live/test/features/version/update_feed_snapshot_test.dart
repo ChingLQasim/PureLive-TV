@@ -71,7 +71,7 @@ List<Object?> _jsonHistory(String version, int build) => [
 void main() {
   test('an old version or same-version lower build never becomes a valid current snapshot', () async {
     for (final info in [
-      const UpdateInfo(version: '1.0.0', buildNumber: 99999),
+      const UpdateInfo(version: '0.0.9', buildNumber: 99999),
       UpdateInfo(version: appVersion, buildNumber: appBuild - 1),
       const UpdateInfo(version: '9.0.0', buildNumber: 1),
       UpdateInfo(version: '9.0.0', buildNumber: appBuild),

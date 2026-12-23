@@ -50,10 +50,17 @@ jobs:
             echo "Failed to parse version+build from apps/pure_live/pubspec.yaml" >&2
             exit 1
           fi
+          major="${version%%.*}"
+          if [[ "$major" == "0" ]]; then
+            prerelease=true
+          else
+            prerelease=false
+          fi
           tag="v${version}+${build}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
 
           grep -E '^(FLUTTER_VERSION|JDK_FEATURE_VERSION|ANDROID_COMPILE_SDK|ANDROID_BUILD_TOOLS|ANDROID_NDK_VERSION)=' toolchain.env >> "$GITHUB_ENV"
 
@@ -179,10 +186,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}
           RELEASE_EXISTS: ${{ steps.meta.outputs.release_exists }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
         run: |
           set -euo pipefail
           if [[ "$RELEASE_EXISTS" == "true" ]]; then
             gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+            if [[ "$PRERELEASE" == "true" ]]; then
+              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease
+            fi
+          elif [[ "$PRERELEASE" == "true" ]]; then
+            gh release create "$TAG" dist/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "PureLive TV ${TAG}" \
+              --generate-notes \
+              --prerelease
           else
             gh release create "$TAG" dist/* \
               --repo "$GITHUB_REPOSITORY" \
@@ -190,8 +207,64 @@ jobs:
               --generate-notes \
               --latest
           fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/release-notes.md" || true
+
+      - name: Publish update-feed metadata
+        if: steps.meta.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD: ${{ steps.meta.outputs.build }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+          AUTHOR: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          FEED_DIR="$RUNNER_TEMP/update-feed"
+          rm -rf "$FEED_DIR"
+          git worktree prune
+          if git ls-remote --exit-code --heads origin update-feed >/dev/null 2>&1; then
+            git fetch origin update-feed
+            git worktree add -B update-feed "$FEED_DIR" FETCH_HEAD
+          else
+            git worktree add --detach "$FEED_DIR"
+            git -C "$FEED_DIR" checkout --orphan update-feed
+            git -C "$FEED_DIR" rm -rf --quiet .
+          fi
+
+          python3 tools/release/update_feed_manifest.py \
+            --repo "$GITHUB_REPOSITORY" \
+            --version "$VERSION" \
+            --build "$BUILD" \
+            --tag "$TAG" \
+            --prerelease "$PRERELEASE" \
+            --artifacts dist \
+            --sums dist/SHA256SUMS.txt \
+            --version-out "$FEED_DIR/assets/version.json" \
+            --releases-out "$FEED_DIR/assets/releases.json" \
+            --author "$AUTHOR" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"
+
+          python3 tools/release/integrity_manifest.py validate \
+            --releases "$FEED_DIR/assets/releases.json" \
+            --version "$FEED_DIR/assets/version.json" \
+            --artifacts dist \
+            --sums dist/SHA256SUMS.txt \
+            --tag "$TAG"
+
+          git -C "$FEED_DIR" config user.name "github-actions[bot]"
+          git -C "$FEED_DIR" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$FEED_DIR" add assets/version.json assets/releases.json
+          if git -C "$FEED_DIR" diff --cached --quiet; then
+            echo "update-feed already up to date for $TAG"
+          else
+            git -C "$FEED_DIR" commit -m "chore(update-feed): publish ${TAG}"
+            git -C "$FEED_DIR" push origin HEAD:refs/heads/update-feed
+          fi
 
       - name: Cleanup signing files
         if: always()
         run: |
-          rm -f "$RUNNER_TEMP/purelive-tv-release.jks" apps/pure_live/android/key.properties
+          rm -f "$RUNNER_TEMP/purelive-tv-release.jks" "$RUNNER_TEMP/release-notes.md" apps/pure_live/android/key.properties
+          if [[ -d "$RUNNER_TEMP/update-feed" ]]; then
+            git worktree remove --force "$RUNNER_TEMP/update-feed" || rm -rf "$RUNNER_TEMP/update-feed"
+          fi

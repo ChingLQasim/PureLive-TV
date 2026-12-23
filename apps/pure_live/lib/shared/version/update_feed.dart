@@ -11,7 +11,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/version/app_version.dart';
 
 /// The repository the update files are read from (independent PureLive-TV fork).
-const GitHubMirror updateRepository = GitHubMirror(owner: 'ChingLQasim', repo: 'PureLive-TV');
+const GitHubMirror updateRepository = GitHubMirror(owner: 'ChingLQasim', repo: 'PureLive-TV', branch: 'update-feed');
 
 /// The project page (3.x `VersionUtil.projectUrl`).
 final Uri projectUrl = Uri.parse('https://github.com/${updateRepository.owner}/${updateRepository.repo}');
