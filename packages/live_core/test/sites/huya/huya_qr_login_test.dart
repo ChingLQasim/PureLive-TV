@@ -123,6 +123,51 @@ void main() {
         ),
         throwsA(isA<ApiChanged>().having((e) => e.toString(), 'message', isNot(contains('secret-qrid-body')))),
       );
+      for (final raw in [
+        '{"data":{"biztoken":"secret-trunc-tok"',
+        '["secret-array-tok"]',
+      ]) {
+        expect(
+          () => HuyaApi.qrPoll(raw),
+          throwsA(
+            isA<ApiChanged>().having(
+              (e) => e.toString(),
+              'message',
+              allOf(isNot(contains('secret-trunc-tok')), isNot(contains('secret-array-tok'))),
+            ),
+          ),
+        );
+      }
+      for (final raw in [
+        '{"data":{"qrId":"secret-trunc-qr"',
+        '["secret-array-qr"]',
+      ]) {
+        expect(
+          () => HuyaApi.qrId(raw),
+          throwsA(
+            isA<ApiChanged>().having(
+              (e) => e.toString(),
+              'message',
+              allOf(isNot(contains('secret-trunc-qr')), isNot(contains('secret-array-qr'))),
+            ),
+          ),
+        );
+      }
+    });
+
+    test('mergeSetCookies honors deleted/empty/Max-Age=0/past Expires and blocks fallback resurrection', () {
+      final now = DateTime.utc(2026, 12, 24);
+      final removed = HuyaApi.mergeSetCookies(
+        [
+          'udb_biztoken=deleted; Max-Age=0; Path=/',
+          'a=gone; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/',
+        ],
+        existing: 'a=1; b=2; udb_biztoken=old',
+        fallbackUid: '9988',
+        fallbackBiztoken: 'should-not-resurrect',
+        now: now,
+      );
+      expect(removed, 'b=2; yyuid=9988');
     });
 
     test('hasAuthCookie recognizes auth credentials and rejects uid/tracking-only cookies', () {
@@ -298,6 +343,190 @@ void main() {
       expect(result.cookie, 'udb_passdata=p1; yyuid=42001');
       expect(seenUrls, isNot(contains('https://evil.example/steal')));
       expect(seenUrls, isNot(contains('http://i.huya.com/plain')));
+    });
+
+    test('qrPoll respects Domain/Path cookie scope across redirects and rejects foreign domains', () async {
+      final seenHeaders = <String, String?>{};
+      final http = _FakeHttp((request) async {
+        seenHeaders[request.url.toString()] = request.headers['cookie'];
+        if (request.url.path == '/qrLgn/tryQrLogin') {
+          return _jsonResponse(
+            request.url,
+            {
+              'returnCode': 0,
+              'data': {
+                'stage': 2,
+                'domainUrlList': ['https://www.huya.com/hop1'],
+              },
+            },
+            setCookie: const ['udb_host_only=from-udblgn; Path=/'],
+          );
+        }
+        return switch (request.url.toString()) {
+          'https://www.huya.com/hop1' => LiveResponse(
+            status: 302,
+            bytes: const [],
+            url: request.url,
+            headers: const {
+              'location': ['https://i.huya.com/b'],
+              'set-cookie': [
+                'www_secret=only-www; Path=/',
+                'path_secret=only-a; Domain=.huya.com; Path=/a',
+                'foreign=bad; Domain=evil.example; Path=/',
+                'udb_passdata=p1; Domain=.huya.com; Path=/',
+              ],
+            },
+          ),
+          'https://i.huya.com/b' => LiveResponse(
+            status: 200,
+            bytes: const [],
+            url: request.url,
+            headers: const {
+              'set-cookie': ['yyuid=42001; Domain=.huya.com; Path=/'],
+            },
+          ),
+          _ => throw StateError('unexpected ${request.url}'),
+        };
+      });
+      final site = HuyaSite(http);
+      final result = await site.qrPoll(qrId: 'qr-scope', sessionCookie: 'web_qrlogin_confirm_id=sid-1');
+      expect(result.state, HuyaQrState.confirmed);
+      expect(seenHeaders['https://www.huya.com/hop1'], isNull);
+      expect(seenHeaders['https://i.huya.com/b'], 'udb_passdata=p1');
+      expect(result.cookie, 'www_secret=only-www; udb_passdata=p1; yyuid=42001');
+      expect(result.cookie, isNot(contains('path_secret')));
+      expect(result.cookie, isNot(contains('foreign')));
+      expect(result.cookie, isNot(contains('udb_host_only')));
+    });
+
+    test('qrPoll shares a single timeout budget across the token exchange', () async {
+      var now = DateTime.utc(2026, 12, 24);
+      final seenTimeouts = <String, Duration>{};
+      final http = _FakeHttp((request) async {
+        seenTimeouts[request.url.toString()] = request.timeout;
+        if (request.url.path == '/qrLgn/tryQrLogin') {
+          return _jsonResponse(
+            request.url,
+            {
+              'returnCode': 0,
+              'data': {
+                'stage': 2,
+                'domainUrlList': [
+                  'https://www.huya.com/h1',
+                  'https://www.huya.com/second-url',
+                ],
+              },
+            },
+            setCookie: const ['udb_biztoken=bt-1; Domain=.huya.com; Path=/'],
+          );
+        }
+        if (request.url.path == '/h1') {
+          now = now.add(const Duration(seconds: 12));
+          return LiveResponse(
+            status: 302,
+            bytes: const [],
+            url: request.url,
+            headers: const {
+              'location': ['https://www.huya.com/h2'],
+            },
+          );
+        }
+        if (request.url.path == '/h2') {
+          now = now.add(const Duration(seconds: 9));
+          return LiveResponse(
+            status: 302,
+            bytes: const [],
+            url: request.url,
+            headers: const {
+              'location': ['https://www.huya.com/h3'],
+            },
+          );
+        }
+        throw StateError('should not send ${request.url}');
+      });
+      final site = HuyaSite(http, now: () => now);
+      final result = await site.qrPoll(qrId: 'qr-timeout', sessionCookie: 'web_qrlogin_confirm_id=sid-1');
+      expect(result.state, HuyaQrState.confirmed);
+      expect(seenTimeouts['https://www.huya.com/h1'], const Duration(seconds: 20));
+      expect(seenTimeouts['https://www.huya.com/h2'], const Duration(seconds: 8));
+      expect(seenTimeouts.containsKey('https://www.huya.com/h3'), isFalse);
+      expect(seenTimeouts.containsKey('https://www.huya.com/second-url'), isFalse);
+    });
+
+    test('qrPoll honors cookie deletion across redirects and blocks fallback resurrection', () async {
+      final seenHeaders = <String, String?>{};
+      final httpDeleteHop = _FakeHttp((request) async {
+        seenHeaders[request.url.toString()] = request.headers['cookie'];
+        if (request.url.path == '/qrLgn/tryQrLogin') {
+          return _jsonResponse(request.url, {
+            'returnCode': 0,
+            'data': {
+              'stage': 2,
+              'domainUrlList': ['https://www.huya.com/d1'],
+            },
+          });
+        }
+        return switch (request.url.toString()) {
+          'https://www.huya.com/d1' => LiveResponse(
+            status: 302,
+            bytes: const [],
+            url: request.url,
+            headers: const {
+              'location': ['https://www.huya.com/d2'],
+              'set-cookie': ['udb_passdata=p1; Domain=.huya.com; Path=/'],
+            },
+          ),
+          'https://www.huya.com/d2' => LiveResponse(
+            status: 302,
+            bytes: const [],
+            url: request.url,
+            headers: const {
+              'location': ['https://www.huya.com/d3'],
+              'set-cookie': ['udb_passdata=deleted; Max-Age=0; Domain=.huya.com; Path=/'],
+            },
+          ),
+          'https://www.huya.com/d3' => LiveResponse(status: 200, bytes: const [], url: request.url),
+          _ => throw StateError('unexpected ${request.url}'),
+        };
+      });
+      await expectLater(
+        () => HuyaSite(httpDeleteHop).qrPoll(qrId: 'qr-del', sessionCookie: 'web_qrlogin_confirm_id=sid-1'),
+        throwsA(isA<ApiChanged>()),
+      );
+      expect(seenHeaders['https://www.huya.com/d2'], 'udb_passdata=p1');
+      expect(seenHeaders['https://www.huya.com/d3'], isNull);
+
+      final httpNoResurrect = _FakeHttp((request) async {
+        if (request.url.path == '/qrLgn/tryQrLogin') {
+          return _jsonResponse(
+            request.url,
+            {
+              'returnCode': 0,
+              'data': {
+                'stage': 2,
+                'biztoken': 'bt-1',
+                'domainUrlList': ['https://www.huya.com/revoke'],
+              },
+            },
+            setCookie: const ['udb_biztoken=bt-1; Domain=.huya.com; Path=/'],
+          );
+        }
+        return LiveResponse(
+          status: 200,
+          bytes: const [],
+          url: request.url,
+          headers: const {
+            'set-cookie': ['udb_biztoken=deleted; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Domain=.huya.com; Path=/'],
+          },
+        );
+      });
+      await expectLater(
+        () => HuyaSite(
+          httpNoResurrect,
+          now: () => DateTime.utc(2026, 12, 24),
+        ).qrPoll(qrId: 'qr-revoke', sessionCookie: 'web_qrlogin_confirm_id=sid-1'),
+        throwsA(isA<ApiChanged>()),
+      );
     });
   });
 }
