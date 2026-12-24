@@ -508,48 +508,51 @@ class _DouyinQrLoginViewState extends ConsumerState<DouyinQrLoginView> {
         fit: StackFit.expand,
         children: [
           if (InAppWeb.available)
-            FutureBuilder<void>(
-              future: _cleared,
-              builder: (context, snapshot) => snapshot.connectionState != ConnectionState.done
-                  ? const SizedBox.shrink()
-                  : InAppWebView(
-                      initialUrlRequest: URLRequest(url: WebUri.uri(_loginUri)),
-                      initialSettings: inAppWebViewSettings(desktopSite: true),
-                      initialUserScripts: UnmodifiableListView([
-                        UserScript(
-                          source: douyinQrBridgeScript,
-                          injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
-                        ),
-                      ]),
-                      onWebViewCreated: (controller) {
-                        _web = controller;
-                        controller.addJavaScriptHandler(
-                          handlerName: 'douyinQrBridge',
-                          callback: (List<dynamic> args) {
-                            _onBridgeEvent(args);
-                            return null;
-                          },
-                        );
-                      },
-                      shouldOverrideUrlLoading: (controller, action) async => isWebPage(action.request.url?.uriValue)
-                          ? NavigationActionPolicy.ALLOW
-                          : NavigationActionPolicy.CANCEL,
-                      onReceivedServerTrustAuthRequest: (controller, challenge) async =>
-                          ServerTrustAuthResponse(action: ServerTrustAuthResponseAction.CANCEL),
-                      onLoadStop: (controller, url) {
-                        unawaited(_fit());
-                        unawaited(_checkCookies(manual: false));
-                      },
-                      onUpdateVisitedHistory: (controller, url, isReload) => unawaited(_checkCookies(manual: false)),
-                      onReceivedError: (controller, request, error) {
-                        if ((request.isForMainFrame ?? false) && mounted && _qrBytes == null && _qrUrl == null) {
-                          setState(() {
-                            _phase = DouyinQrPhase.failed;
-                            _errorKey = 'qr_load_failed';
-                          });
-                        }
-                      },
-                    ),
+            ExcludeFocus(
+              excluding: !_showWeb,
+              child: FutureBuilder<void>(
+                future: _cleared,
+                builder: (context, snapshot) => snapshot.connectionState != ConnectionState.done
+                    ? const SizedBox.shrink()
+                    : InAppWebView(
+                        initialUrlRequest: URLRequest(url: WebUri.uri(_loginUri)),
+                        initialSettings: inAppWebViewSettings(desktopSite: true),
+                        initialUserScripts: UnmodifiableListView([
+                          UserScript(
+                            source: douyinQrBridgeScript,
+                            injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+                          ),
+                        ]),
+                        onWebViewCreated: (controller) {
+                          _web = controller;
+                          controller.addJavaScriptHandler(
+                            handlerName: 'douyinQrBridge',
+                            callback: (List<dynamic> args) {
+                              _onBridgeEvent(args);
+                              return null;
+                            },
+                          );
+                        },
+                        shouldOverrideUrlLoading: (controller, action) async => isWebPage(action.request.url?.uriValue)
+                            ? NavigationActionPolicy.ALLOW
+                            : NavigationActionPolicy.CANCEL,
+                        onReceivedServerTrustAuthRequest: (controller, challenge) async =>
+                            ServerTrustAuthResponse(action: ServerTrustAuthResponseAction.CANCEL),
+                        onLoadStop: (controller, url) {
+                          unawaited(_fit());
+                          unawaited(_checkCookies(manual: false));
+                        },
+                        onUpdateVisitedHistory: (controller, url, isReload) => unawaited(_checkCookies(manual: false)),
+                        onReceivedError: (controller, request, error) {
+                          if ((request.isForMainFrame ?? false) && mounted && _qrBytes == null && _qrUrl == null) {
+                            setState(() {
+                              _phase = DouyinQrPhase.failed;
+                              _errorKey = 'qr_load_failed';
+                            });
+                          }
+                        },
+                      ),
+              ),
             ),
           if (!_showWeb) _buildQrOverlay(context, name),
         ],

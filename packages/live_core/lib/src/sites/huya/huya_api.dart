@@ -1129,7 +1129,7 @@ abstract final class HuyaApi {
     final code = jsonInt(root['returnCode']);
     if (code != 0) throw ApiChanged(_site, 'qrLgn/getQrId: returnCode $code');
     final id = jsonString(_object(root['data'])?['qrId'])?.trim() ?? '';
-    if (id.isEmpty) throw ApiChanged(_site, 'qrLgn/getQrId: missing qrId (${_snippet(body)})');
+    if (id.isEmpty) throw const ApiChanged(_site, 'qrLgn/getQrId: missing qrId');
     return id;
   }
 
@@ -1165,16 +1165,15 @@ abstract final class HuyaApi {
       1 => HuyaQrState.scanned,
       2 || 3 => HuyaQrState.confirmed,
       5 || 6 || 7 || 8 => HuyaQrState.expired,
-      _ => throw ApiChanged(_site, 'qrLgn/tryQrLogin: unknown stage $stage (${_snippet(body)})'),
+      _ => throw ApiChanged(_site, 'qrLgn/tryQrLogin: unknown stage $stage'),
     };
     final domainUrls = <Uri>[];
     for (final entry in _list(data?['domainUrlList'])) {
       final raw = entry is String ? entry.trim() : null;
       if (raw == null || raw.isEmpty) continue;
       final uri = Uri.tryParse(raw);
-      if (uri == null || !uri.isScheme('https')) continue;
-      final host = uri.host.toLowerCase();
-      if (host == 'huya.com' || host.endsWith('.huya.com')) domainUrls.add(uri);
+      if (uri == null || !isTrustedHuyaUri(uri)) continue;
+      domainUrls.add(uri);
     }
     final rawUid = jsonInt(data?['uid']);
     final uid = rawUid != null && rawUid > 0 ? '$rawUid' : null;
@@ -1217,6 +1216,30 @@ abstract final class HuyaApi {
       map['udb_biztoken'] = fallbackBiztoken.trim();
     }
     return [for (final entry in map.entries) '${entry.key}=${entry.value}'].join('; ');
+  }
+
+  static const Set<String> _authCookieNames = {'udb_biztoken', 'udb_passdata', 'udb_oar', 'hy_token', 'skey'};
+
+  /// Whether [uri] is an HTTPS URL on `huya.com` or its subdomains without user info.
+  static bool isTrustedHuyaUri(Uri uri) {
+    if (!uri.isScheme('https') || uri.userInfo.isNotEmpty) return false;
+    final host = uri.host.toLowerCase();
+    return host == 'huya.com' || host.endsWith('.huya.com');
+  }
+
+  /// Whether [cookie] contains at least one recognized Huya auth credential
+  /// (not merely `yyuid` or a QR tracking cookie).
+  static bool hasAuthCookie(String cookie) {
+    for (final raw in cookie.split(';')) {
+      final clean = raw.replaceAll(RegExp(r'[\u0000-\u001F\u007F]'), '').trim();
+      final eq = clean.indexOf('=');
+      if (eq <= 0) continue;
+      final name = clean.substring(0, eq).trim().toLowerCase();
+      final value = clean.substring(eq + 1).trim();
+      if (value.isEmpty || value.toLowerCase() == 'deleted') continue;
+      if (_authCookieNames.contains(name)) return true;
+    }
+    return false;
   }
 
   // WUP -----------------------------------------------------------------------

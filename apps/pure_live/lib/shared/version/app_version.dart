@@ -2,10 +2,10 @@ import 'package:flutter/services.dart' as flutter show appBuildName, appBuildNum
 
 /// `pubspec.yaml`'s version, for builds without Flutter's build name (a
 /// test keeps it in step with `pubspec.yaml`).
-const String pubspecVersion = '0.2.0';
+const String pubspecVersion = '0.2.1';
 
 /// `pubspec.yaml`'s build number.
-const int pubspecBuild = 3;
+const int pubspecBuild = 4;
 
 /// The installed version: the build name Flutter compiled in (3.x read it
 /// with package_info_plus).

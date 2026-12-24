@@ -16,6 +16,8 @@ Widget? buildSettingsRoutePage(RouteArgs route, {VoidCallback? onBack}) => switc
   RoutePath.kSettingsAccount ||
   RoutePath.kBiliBiliQRLogin ||
   RoutePath.kBiliBiliWebLogin ||
+  RoutePath.kHuyaQRLogin ||
+  RoutePath.kDouyinQRLogin ||
   RoutePath.kHuyaCookie ||
   RoutePath.kDouyuAccountCookie ||
   RoutePath.kDouyinCookie ||

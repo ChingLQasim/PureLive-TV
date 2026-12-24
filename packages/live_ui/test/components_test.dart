@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -392,6 +393,15 @@ void main() {
       }
       await tester.pumpWidget(_app(QrCodeCard(status: QrCodeStatus.expired, actionLabel: '刷新', onAction: () {})));
       expect(find.widgetWithText(FilledButton, '刷新'), findsOneWidget);
+    });
+
+    testWidgets('imageBytes fills the square card even for a smaller PNG', (tester) async {
+      final png = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      );
+      await tester.pumpWidget(_app(Center(child: QrCodeCard(imageBytes: png, size: 200, status: QrCodeStatus.ready))));
+      await tester.pump();
+      expect(tester.getRect(find.byKey(const ValueKey('qr-code-image'))).size, const Size(200, 200));
     });
   });
 

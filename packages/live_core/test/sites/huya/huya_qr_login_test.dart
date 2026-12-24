@@ -103,11 +103,36 @@ void main() {
         () => HuyaApi.qrPoll(
           jsonEncode({
             'returnCode': 0,
-            'data': {'stage': 99},
+            'data': {'stage': 99, 'biztoken': 'secret-tok', 'domainUrlList': ['https://www.huya.com/?ticket=secret-1']},
           }),
         ),
-        throwsA(isA<ApiChanged>()),
+        throwsA(
+          isA<ApiChanged>().having(
+            (e) => e.toString(),
+            'message',
+            allOf(isNot(contains('secret-tok')), isNot(contains('secret-1'))),
+          ),
+        ),
       );
+      expect(
+        () => HuyaApi.qrId(
+          jsonEncode({
+            'returnCode': 0,
+            'data': {'token': 'secret-qrid-body'},
+          }),
+        ),
+        throwsA(isA<ApiChanged>().having((e) => e.toString(), 'message', isNot(contains('secret-qrid-body')))),
+      );
+    });
+
+    test('hasAuthCookie recognizes auth credentials and rejects uid/tracking-only cookies', () {
+      for (final name in ['udb_biztoken', 'udb_passdata', 'udb_oar', 'hy_token', 'skey']) {
+        expect(HuyaApi.hasAuthCookie('$name=val-1'), isTrue, reason: name);
+      }
+      expect(HuyaApi.hasAuthCookie('yyuid=42001'), isFalse);
+      expect(HuyaApi.hasAuthCookie('web_qrlogin_confirm_id=sid-1; yyuid=42001'), isFalse);
+      expect(HuyaApi.hasAuthCookie('udb_biztoken=deleted; yyuid=42001'), isFalse);
+      expect(HuyaApi.hasAuthCookie('udb_biztoken=; yyuid=42001'), isFalse);
     });
 
     test('mergeSetCookies ignores deleted/empty pairs and applies fallbacks only when absent', () {
@@ -196,6 +221,83 @@ void main() {
         () => site.qrPoll(qrId: 'qr-empty', sessionCookie: 'web_qrlogin_confirm_id=sid-1'),
         throwsA(isA<ApiChanged>()),
       );
+    });
+
+    test('qrPoll throws ApiChanged when confirmed only carries uid without auth credentials', () async {
+      final http = _FakeHttp(
+        (request) async => _jsonResponse(request.url, {
+          'returnCode': 0,
+          'data': {'stage': 2, 'uid': 42001},
+        }),
+      );
+      final site = HuyaSite(http);
+      expect(
+        () => site.qrPoll(qrId: 'qr-uid-only', sessionCookie: 'web_qrlogin_confirm_id=sid-1'),
+        throwsA(isA<ApiChanged>()),
+      );
+    });
+
+    test('qrPoll follows bounded https huya.com redirects without auto-follow and merges 302 cookies', () async {
+      final seenUrls = <String>[];
+      final http = _FakeHttp((request) async {
+        seenUrls.add(request.url.toString());
+        if (request.url.path == '/qrLgn/tryQrLogin') {
+          return _jsonResponse(request.url, {
+            'returnCode': 0,
+            'data': {
+              'stage': 2,
+              'domainUrlList': [
+                'https://www.huya.com/hop1',
+                'https://www.huya.com/evil-hop',
+                'https://www.huya.com/http-hop',
+              ],
+            },
+          });
+        }
+        expect(request.followRedirects, isFalse, reason: '${request.url}');
+        return switch (request.url.toString()) {
+          'https://www.huya.com/hop1' => LiveResponse(
+            status: 302,
+            bytes: const [],
+            url: request.url,
+            headers: const {
+              'location': ['https://i.huya.com/done'],
+              'set-cookie': ['udb_passdata=p1; Domain=.huya.com; Path=/'],
+            },
+          ),
+          'https://i.huya.com/done' => LiveResponse(
+            status: 200,
+            bytes: const [],
+            url: request.url,
+            headers: const {
+              'set-cookie': ['yyuid=42001; Domain=.huya.com; Path=/'],
+            },
+          ),
+          'https://www.huya.com/evil-hop' => LiveResponse(
+            status: 302,
+            bytes: const [],
+            url: request.url,
+            headers: const {
+              'location': ['https://evil.example/steal'],
+            },
+          ),
+          'https://www.huya.com/http-hop' => LiveResponse(
+            status: 302,
+            bytes: const [],
+            url: request.url,
+            headers: const {
+              'location': ['http://i.huya.com/plain'],
+            },
+          ),
+          _ => throw StateError('unexpected ${request.url}'),
+        };
+      });
+      final site = HuyaSite(http);
+      final result = await site.qrPoll(qrId: 'qr-redir', sessionCookie: 'web_qrlogin_confirm_id=sid-1');
+      expect(result.state, HuyaQrState.confirmed);
+      expect(result.cookie, 'udb_passdata=p1; yyuid=42001');
+      expect(seenUrls, isNot(contains('https://evil.example/steal')));
+      expect(seenUrls, isNot(contains('http://i.huya.com/plain')));
     });
   });
 }

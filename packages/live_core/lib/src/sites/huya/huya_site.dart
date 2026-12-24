@@ -945,16 +945,34 @@ final class HuyaSite extends LiveSite
     final parsed = HuyaApi.qrPoll(response.text, status: response.status);
     if (parsed.state != HuyaQrState.confirmed) return (state: parsed.state, cookie: null);
     var merged = HuyaApi.mergeSetCookies(response.headers['set-cookie'] ?? const <String>[]);
-    for (final uri in parsed.domainUrls) {
+    const redirectStatuses = {301, 302, 303, 307, 308};
+    const maxRedirects = 5;
+    for (final startUri in parsed.domainUrls) {
+      var current = startUri;
+      final visited = <String>{};
       try {
-        final exchange = await _send(
-          LiveRequest(
-            site: _site,
-            url: uri,
-            headers: {'user-agent': HuyaApi.userAgent, 'referer': '$_web/', if (merged.isNotEmpty) 'cookie': merged},
-          ),
-        );
-        merged = HuyaApi.mergeSetCookies(exchange.headers['set-cookie'] ?? const <String>[], existing: merged);
+        for (var hop = 0; hop <= maxRedirects; hop++) {
+          if (!HuyaApi.isTrustedHuyaUri(current) || !visited.add(current.toString())) break;
+          final exchange = await _send(
+            LiveRequest(
+              site: _site,
+              url: current,
+              headers: {
+                'user-agent': HuyaApi.userAgent,
+                'referer': '$_web/',
+                if (merged.isNotEmpty) 'cookie': merged,
+              },
+              followRedirects: false,
+            ),
+          );
+          merged = HuyaApi.mergeSetCookies(exchange.headers['set-cookie'] ?? const <String>[], existing: merged);
+          if (!redirectStatuses.contains(exchange.status)) break;
+          final locations = exchange.headers['location'];
+          if (locations == null || locations.length != 1 || locations.single.trim().isEmpty) break;
+          final next = current.resolve(locations.single.trim());
+          if (!HuyaApi.isTrustedHuyaUri(next)) break;
+          current = next;
+        }
       } on Object {
         // Best-effort domain cookie exchange; keep cookies already obtained.
       }
@@ -965,8 +983,8 @@ final class HuyaSite extends LiveSite
       fallbackUid: parsed.uid,
       fallbackBiztoken: parsed.biztoken,
     );
-    if (merged.isEmpty) {
-      throw const ApiChanged(_site, 'qrLgn/tryQrLogin: confirmed without cookies');
+    if (!HuyaApi.hasAuthCookie(merged)) {
+      throw const ApiChanged(_site, 'qrLgn/tryQrLogin: confirmed without auth cookies');
     }
     return (state: HuyaQrState.confirmed, cookie: merged);
   }
