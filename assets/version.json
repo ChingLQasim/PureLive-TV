@@ -1,21 +1,21 @@
 {
-  "version": "0.2.0",
-  "build_number": 3,
-  "version_num": 2000003,
-  "version_desc": "新增虎牙与抖音纯扫码登录（TV 端无需操作网页主页），支持原生二维码展示与扫码状态同步",
+  "version": "0.2.1",
+  "build_number": 4,
+  "version_num": 2010004,
+  "version_desc": "修复虎牙/抖音纯扫码登录评审问题（日志脱敏、二维码居中填充、双栏路由、遥控器焦点隔离、虎牙 302 Cookie 换票与登录凭据校验）",
   "prerelease": true,
-  "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.2.0+3",
+  "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.2.1+4",
   "android_abis": [
     "arm64-v8a"
   ],
   "platforms": {
     "android": {
-      "version": "0.2.0",
-      "build_number": 3,
-      "version_num": 2000003,
-      "version_desc": "新增虎牙与抖音纯扫码登录（TV 端无需操作网页主页），支持原生二维码展示与扫码状态同步",
+      "version": "0.2.1",
+      "build_number": 4,
+      "version_num": 2010004,
+      "version_desc": "修复虎牙/抖音纯扫码登录评审问题（日志脱敏、二维码居中填充、双栏路由、遥控器焦点隔离、虎牙 302 Cookie 换票与登录凭据校验）",
       "prerelease": true,
-      "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.2.0+3",
+      "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.2.1+4",
       "android_abis": [
         "arm64-v8a"
       ]

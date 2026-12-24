@@ -210,15 +210,17 @@ class QrCodeCard extends StatelessWidget {
             child: Stack(
               children: [
                 if (bytes != null && bytes.isNotEmpty)
-                  Container(
-                    key: const ValueKey('qr-code-image'),
-                    color: QrColors.paper,
-                    padding: const EdgeInsets.all(AppSpacing.sm),
-                    child: Image.memory(
-                      bytes,
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.none,
-                      gaplessPlayback: true,
+                  Positioned.fill(
+                    child: Container(
+                      key: const ValueKey('qr-code-image'),
+                      color: QrColors.paper,
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      child: Image.memory(
+                        bytes,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.none,
+                        gaplessPlayback: true,
+                      ),
                     ),
                   )
                 else if (code != null && code.isNotEmpty)

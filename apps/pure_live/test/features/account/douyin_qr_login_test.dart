@@ -5,8 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/features/account/account_page.dart';
 import 'package:pure_live/features/account/douyin_qr_login.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/routes/route_args.dart';
+import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/routes/settings_route_pages.dart';
 import 'package:pure_live/shared/in_app_web.dart';
 
 import '../../support.dart';
@@ -69,5 +73,14 @@ void main() {
     expect(find.byKey(const ValueKey('qr-failed')), findsOneWidget);
     expect(find.byKey(const ValueKey('douyin-qr-paste-cookie')), findsOneWidget);
     expect(find.byKey(const ValueKey('douyin-qr-show-web')), findsNothing);
+  });
+
+  test('settings route builder registers Huya and Douyin QR routes with onBack', () {
+    void onBack() {}
+    for (final path in [RoutePath.kHuyaQRLogin, RoutePath.kDouyinQRLogin]) {
+      final page = buildSettingsRoutePage(RouteArgs(path), onBack: onBack);
+      expect(page, isA<AccountPage>(), reason: path);
+      expect((page! as AccountPage).onBack, same(onBack), reason: path);
+    }
   });
 }

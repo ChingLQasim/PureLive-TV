@@ -6,7 +6,7 @@
 
 - **`dev`**：日常开发分支；禁止直接向受保护的 `master` 提交或强推。
 - **`master`**：默认发布分支，已开启分支保护（必需检查为快速 `secret-audit`，仓库已启用 `auto-merge`）。
-  - 创建 PR 后使用 `gh pr merge --auto --merge`（保留 `dev` 分支）。
+  - 创建 PR 后若存在待完成的 reviewer（如 Copilot 自动评审），先等待评审返回并检查 `reviews`/`comments`；若存在 High 级别 bug 须先在 `dev` 修复并推送，确认无未修复 High 级问题后再执行 `gh pr merge --auto --merge`（保留 `dev` 分支）。
   - `.github/workflows/ci.yml` 自动运行 `secret-audit`；全量 `quality-gate` 仅在手动触发 `workflow_dispatch` 时运行。
 - **`update-feed`**：独立的自动更新元数据分支，由 `Release Android TV` 工作流在发布后自动写入经 `integrity_manifest.py validate` 校验的 `assets/version.json` 和 `assets/releases.json`（客户端从该分支拉取更新，不再读取 `master`）。
 

@@ -928,10 +928,11 @@ final class HuyaSite extends LiveSite
   /// Polls a Huya UDB QR login code; when confirmed, returns merged auth
   /// cookies from `tryQrLogin` and any `huya.com` domain exchange URLs.
   Future<({HuyaQrState state, String? cookie})> qrPoll({required String qrId, required String sessionCookie}) async {
+    final tryUri = Uri.https('udblgn.huya.com', '/qrLgn/tryQrLogin');
     final response = await _send(
       LiveRequest.json(
         site: _site,
-        url: Uri.https('udblgn.huya.com', '/qrLgn/tryQrLogin'),
+        url: tryUri,
         json: HuyaApi.qrPollRequest(qrId: qrId, requestId: '${_now().millisecondsSinceEpoch}'),
         headers: {
           'user-agent': HuyaApi.userAgent,
@@ -944,29 +945,51 @@ final class HuyaSite extends LiveSite
     );
     final parsed = HuyaApi.qrPoll(response.text, status: response.status);
     if (parsed.state != HuyaQrState.confirmed) return (state: parsed.state, cookie: null);
-    var merged = HuyaApi.mergeSetCookies(response.headers['set-cookie'] ?? const <String>[]);
-    for (final uri in parsed.domainUrls) {
+    final jar = HuyaCookieJar()..addAll(response.headers['set-cookie'] ?? const <String>[], origin: tryUri, now: _now());
+    const redirectStatuses = {301, 302, 303, 307, 308};
+    const maxRedirects = 5;
+    final exchangeDeadline = _now().add(defaultRequestTimeout);
+    for (final startUri in parsed.domainUrls) {
+      if (exchangeDeadline.difference(_now()) <= Duration.zero) break;
+      var current = startUri;
+      final visited = <String>{};
       try {
-        final exchange = await _send(
-          LiveRequest(
-            site: _site,
-            url: uri,
-            headers: {'user-agent': HuyaApi.userAgent, 'referer': '$_web/', if (merged.isNotEmpty) 'cookie': merged},
-          ),
-        );
-        merged = HuyaApi.mergeSetCookies(exchange.headers['set-cookie'] ?? const <String>[], existing: merged);
+        for (var hop = 0; hop <= maxRedirects; hop++) {
+          final remaining = exchangeDeadline.difference(_now());
+          if (remaining <= Duration.zero) break;
+          if (!HuyaApi.isTrustedHuyaUri(current) || !visited.add(current.toString())) break;
+          final hopCookie = jar.headerFor(current, now: _now());
+          final exchange = await _send(
+            LiveRequest(
+              site: _site,
+              url: current,
+              headers: {
+                'user-agent': HuyaApi.userAgent,
+                'referer': '$_web/',
+                if (hopCookie.isNotEmpty) 'cookie': hopCookie,
+              },
+              followRedirects: false,
+              timeout: remaining,
+            ),
+          );
+          jar.addAll(exchange.headers['set-cookie'] ?? const <String>[], origin: current, now: _now());
+          if (!redirectStatuses.contains(exchange.status)) break;
+          final locations = exchange.headers['location'];
+          if (locations == null || locations.length != 1 || locations.single.trim().isEmpty) break;
+          final next = current.resolve(locations.single.trim());
+          if (!HuyaApi.isTrustedHuyaUri(next)) break;
+          current = next;
+        }
       } on Object {
         // Best-effort domain cookie exchange; keep cookies already obtained.
       }
     }
-    merged = HuyaApi.mergeSetCookies(
-      const <String>[],
-      existing: merged,
-      fallbackUid: parsed.uid,
-      fallbackBiztoken: parsed.biztoken,
-    );
-    if (merged.isEmpty) {
-      throw const ApiChanged(_site, 'qrLgn/tryQrLogin: confirmed without cookies');
+    final finalTarget = Uri.https('www.huya.com', '/');
+    final now = _now();
+    jar.applyFallbacks(uid: parsed.uid, biztoken: parsed.biztoken, target: finalTarget, now: now);
+    final merged = jar.headerFor(finalTarget, now: now);
+    if (!HuyaApi.hasAuthCookie(merged)) {
+      throw const ApiChanged(_site, 'qrLgn/tryQrLogin: confirmed without auth cookies');
     }
     return (state: HuyaQrState.confirmed, cookie: merged);
   }

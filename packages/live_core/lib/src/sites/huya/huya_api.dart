@@ -1125,11 +1125,11 @@ abstract final class HuyaApi {
 
   /// Parses `udblgn.huya.com/qrLgn/getQrId` → `data.qrId`.
   static String qrId(String body, {int status = 200}) {
-    final root = _json(body, status: status, what: 'qrLgn/getQrId');
+    final root = _json(body, status: status, what: 'qrLgn/getQrId', includeSnippet: false);
     final code = jsonInt(root['returnCode']);
     if (code != 0) throw ApiChanged(_site, 'qrLgn/getQrId: returnCode $code');
     final id = jsonString(_object(root['data'])?['qrId'])?.trim() ?? '';
-    if (id.isEmpty) throw ApiChanged(_site, 'qrLgn/getQrId: missing qrId (${_snippet(body)})');
+    if (id.isEmpty) throw const ApiChanged(_site, 'qrLgn/getQrId: missing qrId');
     return id;
   }
 
@@ -1155,7 +1155,7 @@ abstract final class HuyaApi {
     String body, {
     int status = 200,
   }) {
-    final root = _json(body, status: status, what: 'qrLgn/tryQrLogin');
+    final root = _json(body, status: status, what: 'qrLgn/tryQrLogin', includeSnippet: false);
     final code = jsonInt(root['returnCode']);
     if (code != 0) throw ApiChanged(_site, 'qrLgn/tryQrLogin: returnCode $code');
     final data = _object(root['data']);
@@ -1165,16 +1165,15 @@ abstract final class HuyaApi {
       1 => HuyaQrState.scanned,
       2 || 3 => HuyaQrState.confirmed,
       5 || 6 || 7 || 8 => HuyaQrState.expired,
-      _ => throw ApiChanged(_site, 'qrLgn/tryQrLogin: unknown stage $stage (${_snippet(body)})'),
+      _ => throw ApiChanged(_site, 'qrLgn/tryQrLogin: unknown stage $stage'),
     };
     final domainUrls = <Uri>[];
     for (final entry in _list(data?['domainUrlList'])) {
       final raw = entry is String ? entry.trim() : null;
       if (raw == null || raw.isEmpty) continue;
       final uri = Uri.tryParse(raw);
-      if (uri == null || !uri.isScheme('https')) continue;
-      final host = uri.host.toLowerCase();
-      if (host == 'huya.com' || host.endsWith('.huya.com')) domainUrls.add(uri);
+      if (uri == null || !isTrustedHuyaUri(uri)) continue;
+      domainUrls.add(uri);
     }
     final rawUid = jsonInt(data?['uid']);
     final uid = rawUid != null && rawUid > 0 ? '$rawUid' : null;
@@ -1187,17 +1186,21 @@ abstract final class HuyaApi {
     );
   }
 
-  /// Merges `Set-Cookie` headers over [existing], ignoring empty or `deleted`
-  /// values, and fills `yyuid` / `udb_biztoken` from fallbacks when absent.
+  /// Merges `Set-Cookie` headers over [existing], honoring deletion/expiration
+  /// instructions (`deleted`, empty value, `Max-Age<=0`, past `Expires`), and
+  /// fills `yyuid` / `udb_biztoken` from fallbacks when absent and not revoked.
   static String mergeSetCookies(
     Iterable<String> setCookieHeaders, {
     String existing = '',
     String? fallbackUid,
     String? fallbackBiztoken,
+    DateTime? now,
   }) {
+    final clock = (now ?? DateTime.now()).toUtc();
     final map = <String, String>{};
-    void addPair(String raw) {
-      final clean = raw.replaceAll(RegExp(r'[\u0000-\u001F\u007F]'), '').trim();
+    final revoked = <String>{};
+    void addExisting(String raw) {
+      final clean = _stripCtl(raw).trim();
       final eq = clean.indexOf('=');
       if (eq <= 0) return;
       final name = clean.substring(0, eq).trim();
@@ -1206,17 +1209,56 @@ abstract final class HuyaApi {
       map[name] = value;
     }
 
-    existing.split(';').forEach(addPair);
+    existing.split(';').forEach(addExisting);
     for (final header in setCookieHeaders) {
-      addPair(header.split(';').first);
+      final parsed = _parseSetCookie(header, now: clock);
+      if (parsed == null) continue;
+      final lower = parsed.name.toLowerCase();
+      if (parsed.isDeletion) {
+        map.removeWhere((k, _) => k.toLowerCase() == lower);
+        revoked.add(lower);
+      } else {
+        map[parsed.name] = parsed.value;
+        revoked.remove(lower);
+      }
     }
-    if (fallbackUid != null && fallbackUid.trim().isNotEmpty && !map.containsKey('yyuid')) {
+    if (fallbackUid != null &&
+        fallbackUid.trim().isNotEmpty &&
+        !map.containsKey('yyuid') &&
+        !revoked.contains('yyuid')) {
       map['yyuid'] = fallbackUid.trim();
     }
-    if (fallbackBiztoken != null && fallbackBiztoken.trim().isNotEmpty && !map.containsKey('udb_biztoken')) {
+    if (fallbackBiztoken != null &&
+        fallbackBiztoken.trim().isNotEmpty &&
+        !map.containsKey('udb_biztoken') &&
+        !revoked.contains('udb_biztoken')) {
       map['udb_biztoken'] = fallbackBiztoken.trim();
     }
     return [for (final entry in map.entries) '${entry.key}=${entry.value}'].join('; ');
+  }
+
+  static const Set<String> _authCookieNames = {'udb_biztoken', 'udb_passdata', 'udb_oar', 'hy_token', 'skey'};
+
+  /// Whether [uri] is an HTTPS URL on `huya.com` or its subdomains without user info.
+  static bool isTrustedHuyaUri(Uri uri) {
+    if (!uri.isScheme('https') || uri.userInfo.isNotEmpty) return false;
+    final host = uri.host.toLowerCase();
+    return host == 'huya.com' || host.endsWith('.huya.com');
+  }
+
+  /// Whether [cookie] contains at least one recognized Huya auth credential
+  /// (not merely `yyuid` or a QR tracking cookie).
+  static bool hasAuthCookie(String cookie) {
+    for (final raw in cookie.split(';')) {
+      final clean = raw.replaceAll(RegExp(r'[\u0000-\u001F\u007F]'), '').trim();
+      final eq = clean.indexOf('=');
+      if (eq <= 0) continue;
+      final name = clean.substring(0, eq).trim().toLowerCase();
+      final value = clean.substring(eq + 1).trim();
+      if (value.isEmpty || value.toLowerCase() == 'deleted') continue;
+      if (_authCookieNames.contains(name)) return true;
+    }
+    return false;
   }
 
   // WUP -----------------------------------------------------------------------
@@ -1456,7 +1498,7 @@ String _snippet(String body) {
 /// The decoded JSON object of a response: HTTP 429 is `RateLimited`, 5xx
 /// `NetworkFailure`, another non-2xx or a body that is not an object
 /// `ApiChanged`. Huya reports its own errors inside a 200 body.
-Map<String, dynamic> _json(String body, {required int status, required String what}) {
+Map<String, dynamic> _json(String body, {required int status, required String what, bool includeSnippet = true}) {
   if (status == 429) throw RateLimited(_site, detail: '$what: HTTP 429');
   if (status >= 500) throw NetworkFailure(_site, '$what: HTTP $status');
   if (status < 200 || status >= 300) throw ApiChanged(_site, '$what: HTTP $status');
@@ -1466,8 +1508,339 @@ Map<String, dynamic> _json(String body, {required int status, required String wh
   } on FormatException {
     decoded = null;
   }
-  if (decoded is! Map<String, dynamic>) throw ApiChanged(_site, '$what: not a JSON object (${_snippet(body)})');
+  if (decoded is! Map<String, dynamic>) {
+    throw ApiChanged(
+      _site,
+      includeSnippet ? '$what: not a JSON object (${_snippet(body)})' : '$what: not a JSON object',
+    );
+  }
   return decoded;
+}
+
+String _stripCtl(String raw) => raw.replaceAll(RegExp(r'[\u0000-\u001F\u007F]'), '');
+
+const Map<String, int> _httpMonths = {
+  'jan': 1,
+  'feb': 2,
+  'mar': 3,
+  'apr': 4,
+  'may': 5,
+  'jun': 6,
+  'jul': 7,
+  'aug': 8,
+  'sep': 9,
+  'oct': 10,
+  'nov': 11,
+  'dec': 12,
+};
+
+/// Parses RFC 1123, RFC 850, and asctime HTTP dates in UTC; returns null if unreadable.
+DateTime? _parseHttpDate(String raw) {
+  final text = raw.trim();
+  // RFC 1123: Thu, 01 Jan 1970 00:00:00 GMT
+  final rfc1123 = RegExp(
+    r'^(?:[A-Za-z]{3},\s+)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+(\d{2}):(\d{2}):(\d{2})\s+(?:GMT|UTC)$',
+    caseSensitive: false,
+  ).firstMatch(text);
+  if (rfc1123 != null) {
+    final month = _httpMonths[rfc1123.group(2)!.toLowerCase()];
+    if (month == null) return null;
+    return DateTime.utc(
+      int.parse(rfc1123.group(3)!),
+      month,
+      int.parse(rfc1123.group(1)!),
+      int.parse(rfc1123.group(4)!),
+      int.parse(rfc1123.group(5)!),
+      int.parse(rfc1123.group(6)!),
+    );
+  }
+  // RFC 850: Thursday, 01-Jan-70 00:00:00 GMT
+  final rfc850 = RegExp(
+    r'^[A-Za-z]+,\s+(\d{1,2})-([A-Za-z]{3})-(\d{2,4})\s+(\d{2}):(\d{2}):(\d{2})\s+(?:GMT|UTC)$',
+    caseSensitive: false,
+  ).firstMatch(text);
+  if (rfc850 != null) {
+    final month = _httpMonths[rfc850.group(2)!.toLowerCase()];
+    if (month == null) return null;
+    var year = int.parse(rfc850.group(3)!);
+    if (year < 100) year += year >= 70 ? 1900 : 2000;
+    return DateTime.utc(
+      year,
+      month,
+      int.parse(rfc850.group(1)!),
+      int.parse(rfc850.group(4)!),
+      int.parse(rfc850.group(5)!),
+      int.parse(rfc850.group(6)!),
+    );
+  }
+  // asctime: Thu Jan  1 00:00:00 1970
+  final asctime = RegExp(
+    r'^[A-Za-z]{3}\s+([A-Za-z]{3})\s+(\d{1,2})\s+(\d{2}):(\d{2}):(\d{2})\s+(\d{4})$',
+    caseSensitive: false,
+  ).firstMatch(text);
+  if (asctime != null) {
+    final month = _httpMonths[asctime.group(1)!.toLowerCase()];
+    if (month == null) return null;
+    return DateTime.utc(
+      int.parse(asctime.group(6)!),
+      month,
+      int.parse(asctime.group(2)!),
+      int.parse(asctime.group(3)!),
+      int.parse(asctime.group(4)!),
+      int.parse(asctime.group(5)!),
+    );
+  }
+  return null;
+}
+
+String _defaultCookiePath(String requestPath) {
+  if (requestPath.isEmpty || !requestPath.startsWith('/')) return '/';
+  final lastSlash = requestPath.lastIndexOf('/');
+  if (lastSlash <= 0) return '/';
+  return requestPath.substring(0, lastSlash);
+}
+
+bool _cookiePathMatches(String requestPath, String cookiePath) {
+  final path = requestPath.isEmpty ? '/' : requestPath;
+  if (path == cookiePath) return true;
+  if (!path.startsWith(cookiePath)) return false;
+  return cookiePath.endsWith('/') || path[cookiePath.length] == '/';
+}
+
+bool _cookieDomainMatches(String host, String domain, {required bool hostOnly}) {
+  final lowerHost = host.toLowerCase();
+  return hostOnly ? lowerHost == domain : (lowerHost == domain || lowerHost.endsWith('.$domain'));
+}
+
+final class _ParsedSetCookie {
+  const new({
+    required this.name,
+    required this.value,
+    required this.attrDomain,
+    required this.hasDomainAttr,
+    required this.attrPath,
+    required this.secure,
+    required this.expiresAt,
+    required this.expired,
+  });
+
+  final String name;
+  final String value;
+  final String attrDomain;
+  final bool hasDomainAttr;
+  final String? attrPath;
+  final bool secure;
+  final DateTime? expiresAt;
+  final bool expired;
+
+  bool get isDeletion => value.isEmpty || value.toLowerCase() == 'deleted' || expired;
+}
+
+_ParsedSetCookie? _parseSetCookie(String header, {required DateTime now}) {
+  final parts = _stripCtl(header).split(';');
+  final pair = parts.first.trim();
+  final eq = pair.indexOf('=');
+  if (eq <= 0) return null;
+  final name = pair.substring(0, eq).trim();
+  final value = pair.substring(eq + 1).trim();
+  if (name.isEmpty) return null;
+
+  var hasDomainAttr = false;
+  var attrDomain = '';
+  String? attrPath;
+  var secure = false;
+  DateTime? expiresAt;
+  var hasMaxAge = false;
+  var expired = false;
+
+  for (var i = 1; i < parts.length; i++) {
+    final seg = parts[i].trim();
+    if (seg.isEmpty) continue;
+    final sep = seg.indexOf('=');
+    final key = (sep < 0 ? seg : seg.substring(0, sep)).trim().toLowerCase();
+    final val = sep < 0 ? '' : seg.substring(sep + 1).trim();
+    switch (key) {
+      case 'domain':
+        hasDomainAttr = true;
+        attrDomain = val.replaceFirst(RegExp(r'^\.+'), '').toLowerCase();
+      case 'path':
+        if (val.startsWith('/')) attrPath = val;
+      case 'secure':
+        secure = true;
+      case 'max-age':
+        final seconds = int.tryParse(val);
+        if (seconds != null) {
+          hasMaxAge = true;
+          if (seconds <= 0) {
+            expired = true;
+            expiresAt = now;
+          } else {
+            expired = false;
+            expiresAt = now.add(Duration(seconds: seconds));
+          }
+        }
+      case 'expires':
+        if (!hasMaxAge) {
+          final parsed = _parseHttpDate(val);
+          if (parsed != null) {
+            expiresAt = parsed;
+            expired = !parsed.isAfter(now);
+          }
+        }
+    }
+  }
+
+  return _ParsedSetCookie(
+    name: name,
+    value: value,
+    attrDomain: attrDomain,
+    hasDomainAttr: hasDomainAttr,
+    attrPath: attrPath,
+    secure: secure,
+    expiresAt: expiresAt,
+    expired: expired,
+  );
+}
+
+final class _CookieEntry {
+  const new({
+    required this.name,
+    required this.value,
+    required this.domain,
+    required this.hostOnly,
+    required this.path,
+    required this.secure,
+    required this.expiresAt,
+  });
+
+  final String name;
+  final String value;
+  final String domain;
+  final bool hostOnly;
+  final String path;
+  final bool secure;
+  final DateTime? expiresAt;
+}
+
+/// Scope-aware cookie jar for Huya QR token exchange redirects.
+///
+/// Respects RFC 6265 `Domain` (host-only vs domain-scoped, restricted to
+/// `*.huya.com`), `Path`, `Secure`, `Max-Age`/`Expires`, and deletion markers
+/// so host-only or revoked cookies are never leaked or resurrected across hops.
+final class HuyaCookieJar {
+  final Map<String, _CookieEntry> _entries = <String, _CookieEntry>{};
+  final Set<String> _revoked = <String>{};
+
+  static String _key(String name, String domain, String path) => '${name.toLowerCase()}|$domain|$path';
+
+  /// Records `Set-Cookie` headers returned by [origin].
+  void addAll(Iterable<String> setCookieHeaders, {required Uri origin, required DateTime now}) {
+    final clock = now.toUtc();
+    final originHost = origin.host.toLowerCase();
+    for (final header in setCookieHeaders) {
+      final parsed = _parseSetCookie(header, now: clock);
+      if (parsed == null) continue;
+      final String domain;
+      final bool hostOnly;
+      if (parsed.hasDomainAttr) {
+        final attr = parsed.attrDomain;
+        final validHost = attr == 'huya.com' || attr.endsWith('.huya.com');
+        final matchesOrigin = originHost == attr || originHost.endsWith('.$attr');
+        if (attr.isEmpty || !validHost || !matchesOrigin) continue;
+        domain = attr;
+        hostOnly = false;
+      } else {
+        domain = originHost;
+        hostOnly = true;
+      }
+      final path = parsed.attrPath ?? _defaultCookiePath(origin.path);
+      final lowerName = parsed.name.toLowerCase();
+      if (parsed.isDeletion) {
+        _entries.remove(_key(parsed.name, domain, path));
+        _entries.removeWhere(
+          (_, entry) =>
+              entry.name.toLowerCase() == lowerName &&
+              _cookieDomainMatches(originHost, entry.domain, hostOnly: entry.hostOnly) &&
+              _cookiePathMatches(origin.path, entry.path),
+        );
+        _revoked.add(lowerName);
+      } else {
+        _entries[_key(parsed.name, domain, path)] = _CookieEntry(
+          name: parsed.name,
+          value: parsed.value,
+          domain: domain,
+          hostOnly: hostOnly,
+          path: path,
+          secure: parsed.secure,
+          expiresAt: parsed.expiresAt,
+        );
+        _revoked.remove(lowerName);
+      }
+    }
+  }
+
+  /// Returns the `Cookie` header matching [target] at [now].
+  String headerFor(Uri target, {required DateTime now}) {
+    final clock = now.toUtc();
+    final host = target.host.toLowerCase();
+    final reqPath = target.path.isEmpty ? '/' : target.path;
+    final isHttps = target.isScheme('https');
+    final matches = <_CookieEntry>[];
+    final expiredKeys = <String>[];
+    for (final entry in _entries.entries) {
+      final c = entry.value;
+      if (c.expiresAt != null && !c.expiresAt!.isAfter(clock)) {
+        expiredKeys.add(entry.key);
+        continue;
+      }
+      if (c.secure && !isHttps) continue;
+      if (!_cookieDomainMatches(host, c.domain, hostOnly: c.hostOnly)) continue;
+      if (!_cookiePathMatches(reqPath, c.path)) continue;
+      matches.add(c);
+    }
+    expiredKeys.forEach(_entries.remove);
+    matches.sort((a, b) => b.path.length.compareTo(a.path.length));
+    return [for (final c in matches) '${c.name}=${c.value}'].join('; ');
+  }
+
+  /// Fills `yyuid` / `udb_biztoken` for `huya.com` only if absent for [target]
+  /// and not explicitly revoked/deleted during exchange.
+  void applyFallbacks({required Uri target, required DateTime now, String? uid, String? biztoken}) {
+    final currentNames = <String>{};
+    for (final pair in headerFor(target, now: now).split(';')) {
+      final eq = pair.indexOf('=');
+      if (eq <= 0) continue;
+      currentNames.add(pair.substring(0, eq).trim().toLowerCase());
+    }
+    if (uid != null &&
+        uid.trim().isNotEmpty &&
+        !currentNames.contains('yyuid') &&
+        !_revoked.contains('yyuid')) {
+      _entries[_key('yyuid', 'huya.com', '/')] = _CookieEntry(
+        name: 'yyuid',
+        value: uid.trim(),
+        domain: 'huya.com',
+        hostOnly: false,
+        path: '/',
+        secure: false,
+        expiresAt: null,
+      );
+    }
+    if (biztoken != null &&
+        biztoken.trim().isNotEmpty &&
+        !currentNames.contains('udb_biztoken') &&
+        !_revoked.contains('udb_biztoken')) {
+      _entries[_key('udb_biztoken', 'huya.com', '/')] = _CookieEntry(
+        name: 'udb_biztoken',
+        value: biztoken.trim(),
+        domain: 'huya.com',
+        hostOnly: false,
+        path: '/',
+        secure: false,
+        expiresAt: null,
+      );
+    }
+  }
 }
 
 /// A `cache.php` or `bussLive` envelope: [_json] with `status` 200.
