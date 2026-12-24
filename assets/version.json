@@ -1,21 +1,21 @@
 {
-  "version": "0.2.0",
-  "build_number": 3,
-  "version_num": 2000003,
-  "version_desc": "## What's Changed\n* feat(account): 新增虎牙与抖音纯扫码登录并发布 v0.2.0+3 by @ChingLQasim in https://github.com/ChingLQasim/PureLive-TV/pull/3\n\n\n**Full Changelog**: https://github.com/ChingLQasim/PureLive-TV/compare/v0.1.1+2...v0.2.0+3",
+  "version": "0.2.1",
+  "build_number": 4,
+  "version_num": 2010004,
+  "version_desc": "## What's Changed\n* fix(account): 修复扫码登录评审 High 与关键 Medium 问题并发布 v0.2.1+4 by @ChingLQasim in https://github.com/ChingLQasim/PureLive-TV/pull/4\n\n\n**Full Changelog**: https://github.com/ChingLQasim/PureLive-TV/compare/v0.2.0+3...v0.2.1+4",
   "prerelease": true,
-  "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.2.0+3",
+  "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.2.1+4",
   "android_abis": [
     "arm64-v8a"
   ],
   "platforms": {
     "android": {
-      "version": "0.2.0",
-      "build_number": 3,
-      "version_num": 2000003,
-      "version_desc": "## What's Changed\n* feat(account): 新增虎牙与抖音纯扫码登录并发布 v0.2.0+3 by @ChingLQasim in https://github.com/ChingLQasim/PureLive-TV/pull/3\n\n\n**Full Changelog**: https://github.com/ChingLQasim/PureLive-TV/compare/v0.1.1+2...v0.2.0+3",
+      "version": "0.2.1",
+      "build_number": 4,
+      "version_num": 2010004,
+      "version_desc": "## What's Changed\n* fix(account): 修复扫码登录评审 High 与关键 Medium 问题并发布 v0.2.1+4 by @ChingLQasim in https://github.com/ChingLQasim/PureLive-TV/pull/4\n\n\n**Full Changelog**: https://github.com/ChingLQasim/PureLive-TV/compare/v0.2.0+3...v0.2.1+4",
       "prerelease": true,
-      "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.2.0+3",
+      "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.2.1+4",
       "android_abis": [
         "arm64-v8a"
       ]
