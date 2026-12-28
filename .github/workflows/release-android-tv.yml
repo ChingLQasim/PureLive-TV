@@ -50,12 +50,8 @@ jobs:
             echo "Failed to parse version+build from apps/pure_live/pubspec.yaml" >&2
             exit 1
           fi
-          major="${version%%.*}"
-          if [[ "$major" == "0" ]]; then
-            prerelease=true
-          else
-            prerelease=false
-          fi
+          # All releases are published as formal Latest releases.
+          prerelease=false
           tag="v${version}+${build}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "build=$build" >> "$GITHUB_OUTPUT"
@@ -193,6 +189,8 @@ jobs:
             gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
             if [[ "$PRERELEASE" == "true" ]]; then
               gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease
+            else
+              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
             fi
           elif [[ "$PRERELEASE" == "true" ]]; then
             gh release create "$TAG" dist/* \

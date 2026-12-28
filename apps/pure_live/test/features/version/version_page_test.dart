@@ -186,7 +186,7 @@ void main() {
     final installed = _declaredInstalled();
     expect(android.newerThan(installed.version, installed.build), isFalse, reason: 'never ahead of this tree');
     expect(android.androidAbis, {'arm64-v8a'});
-    expect(android.prerelease, isTrue);
+    expect(android.prerelease, isFalse);
     expect(android.isNewer, isFalse);
     for (final platform in ['linux', 'macos', 'ios']) {
       expect(UpdateInfo.fromJson(_versionJson(), platform: platform).version, offered, reason: platform);

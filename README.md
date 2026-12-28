@@ -23,16 +23,17 @@
 
 | 平台 | 状态 |
 | --- | --- |
-| 哔哩哔哩（Bilibili） | 直播观看、弹幕、扫码登录、平台关注同步 |
-| 斗鱼（Douyu） | 直播观看、弹幕、桌面端扫码登录、平台关注同步 |
-| 虎牙（Huya） | 直播观看、弹幕 |
-| 抖音（Douyin） | 直播观看、弹幕 |
+| 哔哩哔哩（Bilibili） | 直播观看、弹幕、TV 扫码登录、多账号切换、平台关注同步 |
+| 斗鱼（Douyu） | 直播观看、弹幕、网页登录 / Cookie 导入、平台关注同步 |
+| 虎牙（Huya） | 直播观看、弹幕、TV 端纯扫码登录 |
+| 抖音（Douyin） | 直播观看、弹幕、TV 端纯扫码登录 |
 
 ## Android 安装包说明
 
 - 应用包名：`com.mystyle.purelive.ac`（可与原版 `com.mystyle.purelive` 共存）
-- 应用名称：`pure-live-ac-<version>`
-- 构建架构：`android-arm64`（`arm64-v8a`）
+- 应用名称：`Pure Live TV`
+- 构建架构：`android-arm64`（`arm64-v8a`，`minSdk 26`）
+- 安装包命名：`PureLive-<version>-<build>-android-arm64-v8a-release.apk`（附带 `SHA256SUMS.txt`）
 - 签名策略：所有正式发布均使用统一 Release Keystore 签名，同一签名体系下可直接覆盖升级并保留登录态与配置。
 
 > 从早期 debug 签名包首次切换到正式签名包时，请先在电视端「设置 → 备份与恢复 → 创建备份」选择**包含敏感数据（账号/Cookie）**导出备份文件至 `/storage/emulated/0/Download/PureLive`（或通过 WebDAV / `adb pull` 备份），卸载旧包并安装正式签名包后恢复即可。
@@ -41,18 +42,19 @@
 
 | 分支 | 用途 | 自动化 |
 | --- | --- | --- |
-| `master` | 发布分支（默认分支，受保护） | Push / PR 跑全量 CI；`master` 更新且版本号（`version+build`）未发布时，自动构建 `arm64-v8a` Release APK 并发布到 GitHub Releases |
-| `dev` | 日常开发分支 | Push / PR 跑全量 CI，验证通过后合入 `master` 发版 |
+| `master` | 发布分支（默认分支，受保护） | Push / PR 自动运行快速 `secret-audit`（密钥扫描）；全量 `quality-gate`（Python 门禁、格式化、静态分析、全量测试）通过 `workflow_dispatch` 手动触发；`master` 更新且版本号（`version+build`）未发布时，自动构建 `arm64-v8a` Release APK 并发布为正式 Release（`Latest`） |
+| `dev` | 日常开发分支 | Push / PR 自动运行快速 `secret-audit`；验证通过后提 PR 合入 `master` 发版 |
+| `update-feed` | 自动更新元数据分支 | 由 `Release Android TV` 工作流在发布后自动写入经 `integrity_manifest.py` 校验的 `assets/version.json` 和 `assets/releases.json`，客户端从该分支检测并校验更新 |
 
 ### 发版流程
 
-1. 在 `dev` 分支完成开发与测试，同步更新 `apps/pure_live/pubspec.yaml` 与 `apps/pure_live/lib/shared/version/app_version.dart` 中的 `version` 与 `build`（例如 `6.0.1+6001`）。
-2. 提交 PR 将 `dev` 合入 `master`，CI 通过后合并。
-3. GitHub Actions（`.github/workflows/release-android-tv.yml`）自动签包、生成 `SHA256SUMS.txt` 并创建对应 `v<version>+<build>` Release。
+1. 在 `dev` 分支完成开发与测试，同步更新三处版本：`apps/pure_live/pubspec.yaml`、`apps/pure_live/lib/shared/version/app_version.dart`、基准 `assets/version.json` & `assets/releases.json`（版本号格式如 `0.2.2+5`）。
+2. 提交 PR 将 `dev` 合入 `master`，检查与评审通过后合并。
+3. GitHub Actions（`.github/workflows/release-android-tv.yml`）自动签包、生成 `SHA256SUMS.txt`、创建正式 `v<version>+<build>` Release（标记为 `Latest`），并更新 `update-feed` 分支元数据。
 
 ## 从源码构建
 
-工具链版本以仓库根目录 [toolchain.env](toolchain.env) 为准（Flutter `3.50.1` + 语义补丁、JDK `27`、Android compileSdk `37.2`、NDK `30.0.16248370`、build-tools `37.0.0`）。
+工具链版本以仓库根目录 [toolchain.env](toolchain.env) 为准（Flutter `3.50.1` + 语义补丁、Dart `3.14.0`、JDK `27`、Android compileSdk `37.2`、NDK `30.0.16248370`、build-tools `37.0.0`）。
 
 ```bash
 # 准备隔离 Flutter SDK 补丁（首次）
@@ -62,6 +64,7 @@ export PATH="$FLUTTER_ROOT/bin:$PATH"
 
 # 拉取依赖并运行质量门禁
 flutter pub get --enforce-lockfile
+python3 tools/gate/check_secrets.py
 python3 tools/gate/check_deps.py
 python3 tools/gate/check_fixtures.py
 python3 tools/gate/check_ui_structure.py
