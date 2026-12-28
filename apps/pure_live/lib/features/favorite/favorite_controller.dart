@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
+import 'package:pure_live/app/network.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/favorite/favorite_refresh_scope.dart';
 import 'package:pure_live/features/favorite/favorite_rules.dart';
@@ -21,6 +22,7 @@ final Provider<FavoriteController> favoriteControllerProvider = Provider((ref) {
     store: services.store,
     refresher: FollowRefresher(sites: services.sites),
     followsReady: services.followsReady,
+    networkChanges: ref.watch(networkChangesProvider),
   );
   ref.onDispose(controller.dispose);
   return controller..start();
@@ -57,9 +59,13 @@ final class FavoriteController extends ChangeNotifier {
     LiveAlertPoster? postLiveAlert,
     this.liveAlertCheckInterval = LiveAlerts.checkInterval,
     this.liveAlertBackground,
+    this._networkChanges,
   }) : _followsReady = followsReady ?? Future<void>.value(),
        _now = now ?? DateTime.now,
        liveAlerts = postLiveAlert == null ? null : LiveAlerts(settings: store.settings, post: postLiveAlert, now: now);
+
+  /// Default freshness window for soft refreshes on tab entry or return.
+  static const Duration defaultStaleAfter = Duration(seconds: 30);
 
   /// Storage and settings.
   final LiveStore store;
@@ -80,7 +86,10 @@ final class FavoriteController extends ChangeNotifier {
 
   final Future<void> _followsReady;
   final DateTime Function() _now;
+  final Stream<NetworkKind>? _networkChanges;
   final List<StreamSubscription<Object?>> _subscriptions = [];
+  final Map<String, DateTime> _lastVerifiedAt = {};
+  bool _wasOffline = false;
   Timer? _autoRefresh;
   bool _disposed = false;
 
@@ -233,6 +242,8 @@ final class FavoriteController extends ChangeNotifier {
       ..add(
         store.follows.watchAll().listen((value) {
           rooms = value;
+          final currentKeys = {for (final room in value) room.identityKey};
+          _lastVerifiedAt.removeWhere((key, _) => !currentKeys.contains(key));
           _restartSortMetrics();
           loaded = true;
           if (!_firstLoad.isCompleted) _firstLoad.complete(value);
@@ -270,6 +281,9 @@ final class FavoriteController extends ChangeNotifier {
         }, onError: _logError),
       )
       ..add(store.settings.changes.listen(_settingChanged));
+    if (_networkChanges != null) {
+      _subscriptions.add(_networkChanges.listen(_onNetworkChanged, onError: _logError));
+    }
     HomeSignals.favoritesReselected.addListener(_reselected);
     HomeSignals.resumedAfterBackground.addListener(_resumed);
     _scheduleAutoRefresh();
@@ -486,6 +500,45 @@ final class FavoriteController extends ChangeNotifier {
   // A request to the page, not a property of the controller.
   // ignore: use_setters_to_change_properties
   void showGroup(FollowGroup value) => requestedGroup.value = value;
+
+  /// When [identityKey] was last verified successfully, or null.
+  DateTime? lastVerifiedAtFor(String identityKey) => _lastVerifiedAt[identityKey];
+
+  /// Whether [identityKey] has not been verified within [staleAfter].
+  bool isRoomStale(String identityKey, {Duration staleAfter = defaultStaleAfter}) {
+    final at = _lastVerifiedAt[identityKey];
+    return at == null || _now().difference(at) >= staleAfter;
+  }
+
+  /// Refreshes follows that have not been verified within [staleAfter],
+  /// covering all states (including offline) while respecting failure cooldown.
+  Future<void> refreshIfStale({
+    Duration staleAfter = defaultStaleAfter,
+    String? platform,
+    String? tagId,
+    bool visible = true,
+    bool ignoreReselectSetting = false,
+  }) async {
+    if (_disposed || !loaded || rooms.isEmpty) return;
+    if (!ignoreReselectSetting && !store.settings.get(Settings.refreshFavoriteOnReselect)) return;
+    final known = {for (final tag in tags) tag.id};
+    final candidates = [
+      for (final room in rooms)
+        if ((platform == null || onPlatform(room, platform)) &&
+            (tagId == null || matchesRoomTag(room, tagId, assignments, knownTags: known)))
+          room,
+    ];
+    final staleTargets = [
+      for (final room in candidates)
+        if (isRoomStale(room.identityKey, staleAfter: staleAfter)) room,
+    ];
+    if (staleTargets.isEmpty) return;
+    final coversAll =
+        (platform == null || platform == allPlatforms) &&
+        (tagId == null || tagId == allTags) &&
+        staleTargets.length == rooms.length;
+    await _enqueue(staleTargets, full: coversAll, visible: visible, bypassCooldown: false, alert: false);
+  }
 
   /// Refreshes the follows of the shown platform and tag, whatever their
   /// state (3.x pull to refresh, `_fullRefreshFilterRooms`).
@@ -718,7 +771,10 @@ final class FavoriteController extends ChangeNotifier {
         bypassCooldown: bypassCooldown,
         cancelled: cancelled,
         admit: admit,
-        onVerified: (room, at) => _verified(room, at, tickets),
+        onVerified: (room, at) {
+          _lastVerifiedAt[room.identityKey] = at;
+          _verified(room, at, tickets);
+        },
         onProgress: visible ? (done, total) => progress.value = total == 0 ? 1 : done / total : null,
       );
       if (cancelled()) {
@@ -735,7 +791,13 @@ final class FavoriteController extends ChangeNotifier {
       if (_backgroundOn) _track(_writeWatch());
       lastFailed = result.failed;
       if (result.rooms.isNotEmpty) await store.follows.update(result.rooms);
-      if (full) lastFullRefreshAt = _now();
+      final targetKeys = {for (final room in targets) room.identityKey};
+      if (full ||
+          (result.rooms.isNotEmpty &&
+              rooms.isNotEmpty &&
+              rooms.every((room) => targetKeys.contains(room.identityKey)))) {
+        lastFullRefreshAt = _now();
+      }
       return FollowRefreshOutcome(
         attemptedKeys: result.rooms.map((room) => room.identityKey).toSet(),
         failedKeys: result.failedKeys,
@@ -752,6 +814,29 @@ final class FavoriteController extends ChangeNotifier {
       if (!_disposed) progress.value = null;
       _notify();
     }
+  }
+
+  void _onNetworkChanged(NetworkKind kind) {
+    if (kind == NetworkKind.none) {
+      _wasOffline = true;
+      return;
+    }
+    if (!_wasOffline && lastFailed == 0) return;
+    final hadFailure = lastFailed > 0 || rooms.any((room) => room.isLiveStatusPending);
+    _wasOffline = false;
+    if (_disposed || !loaded || rooms.isEmpty || refreshing) return;
+    if (hadFailure) {
+      final targets = [
+        for (final room in rooms)
+          if (room.isLiveStatusPending || isRoomStale(room.identityKey)) room,
+      ];
+      if (targets.isEmpty) return;
+      unawaited(
+        _enqueue(targets, full: targets.length == rooms.length, visible: true, bypassCooldown: true, alert: false),
+      );
+      return;
+    }
+    unawaited(refreshIfStale());
   }
 
   void _reselected() {

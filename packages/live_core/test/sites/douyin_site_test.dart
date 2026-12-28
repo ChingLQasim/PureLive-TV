@@ -1343,5 +1343,40 @@ void main() {
       gate.complete();
       await Future<void>.delayed(const Duration(seconds: 1));
     });
+
+    test('refresh skips the extra HEVC room page while entry and play qualities keep it', () async {
+      final refresh = _replay(['S01-home', 'S04-enter-live'], preferH264: () => false);
+      final refreshed = await refresh.site.getRoomDetailForRefresh(roomId: _webRid);
+      expect(refreshed.isLiveNow, isTrue);
+      expect(_paths(refresh.http), [_home, _enter], reason: 'follow refresh avoids the extra room-page request');
+
+      final qualitiesReplay = _replay([
+        'S01-home',
+        'S04-enter-live',
+        _fake('https://live.douyin.com/$_webRid', body: page(streamName())),
+      ], preferH264: () => false);
+      final bareFollow = LiveRoom(
+        platform: refreshed.platform,
+        roomId: refreshed.roomId,
+        nick: refreshed.nick,
+        title: refreshed.title,
+        liveStatus: refreshed.liveStatus,
+      );
+      await qualitiesReplay.site.getPlayQualities(detail: bareFollow);
+      expect(_paths(qualitiesReplay.http), [_home, _enter, 'GET live.douyin.com/$_webRid']);
+
+      final entryReplay = _replay([
+        'S01-home',
+        'S04-enter-live',
+        _fake('https://live.douyin.com/$_webRid', body: page(streamName())),
+        'S05-reflow-live',
+      ], preferH264: () => false);
+      final entered = await entryReplay.site.getRoomDetail(roomId: _webRid);
+      final qualities = await entryReplay.site.getPlayQualities(detail: entered);
+      final uhd = qualities.firstWhere((quality) => quality.id == 'uhd');
+      final lines = await entryReplay.site.resolvePlayUrlsRaw(detail: entered, quality: uhd);
+      expect(lines.lines.map((line) => line.codec), contains('hevc'));
+      expect(_paths(entryReplay.http), [_home, _enter, 'GET live.douyin.com/$_webRid', _reflow]);
+    });
   });
 }

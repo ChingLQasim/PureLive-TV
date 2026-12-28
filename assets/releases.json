@@ -1,5 +1,32 @@
 [
   {
+    "version": "0.2.2",
+    "build_number": 5,
+    "title": "PureLive TV v0.2.2+5",
+    "date": "2026-12-29",
+    "github": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.2.2+5",
+    "author": {
+      "name": "ChingLQasim",
+      "avatar": "https://github.com/ChingLQasim.png",
+      "profile": "https://github.com/ChingLQasim"
+    },
+    "changelog": "修复切换/退回关注页未实时刷新开播状态，补充房间级 30 秒新鲜度去重、抖音状态刷新跳过 HEVC 网页请求、直播间详情快照回写与关注抽屉实时同步、热门/分区 3 分钟软刷新及断网恢复补刷",
+    "files": [
+      {
+        "name": "SHA256SUMS.txt",
+        "size": "0.00mb",
+        "downloads": 0,
+        "url": "https://github.com/ChingLQasim/PureLive-TV/releases/download/v0.2.2+5/SHA256SUMS.txt"
+      },
+      {
+        "name": "PureLive-0.2.2-5-android-arm64-v8a-release.apk",
+        "size": "0.00mb",
+        "downloads": 0,
+        "url": "https://github.com/ChingLQasim/PureLive-TV/releases/download/v0.2.2+5/PureLive-0.2.2-5-android-arm64-v8a-release.apk"
+      }
+    ]
+  },
+  {
     "version": "0.2.1",
     "build_number": 4,
     "title": "PureLive TV v0.2.1+4",

@@ -3,9 +3,11 @@ import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
+import 'package:live_net/live_net.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/app/network.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/popular/popular_catalog.dart';
 import 'package:pure_live/i18n/i18n.dart';
@@ -30,12 +32,15 @@ import 'package:pure_live/tv/widgets/tv_tabs.dart';
 /// time; a 1080p grid shows about twelve, so two screens).
 const int tvPageSize = 24;
 
+bool _isNetworkError(Object? error) =>
+    error is Offline || error is NetworkFailure || error is TransportFailure || error is HttpStatusFailure;
+
 /// Shows [feed]'s rooms in a [TvRoomGrid], with the states of
 /// docs/A-界面设计/A17-电视界面/A17.1-电视设计系统和通用组件 c14: a static skeleton on the first load, the
 /// cause of a failure in words (and "前往登录" when the platform wants a
 /// login), an empty list saying what to do with the remote; the grid asks
 /// for the next [tvPageSize] rooms near its end.
-class TvFeedGrid extends StatelessWidget {
+class TvFeedGrid extends ConsumerStatefulWidget {
   /// Creates the view of [feed].
   const new({
     required this.feed,
@@ -66,21 +71,48 @@ class TvFeedGrid extends StatelessWidget {
   final RoomListSurface? sortingSurface;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: feed,
-    builder: (context, _) => Consumer(
-      builder: (context, ref, _) {
+  ConsumerState<TvFeedGrid> createState() => _TvFeedGridState();
+}
+
+class _TvFeedGridState extends ConsumerState<TvFeedGrid> {
+  StreamSubscription<NetworkKind>? _networkSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _networkSubscription = ref.read(networkChangesProvider).listen(_onNetworkChanged);
+  }
+
+  void _onNetworkChanged(NetworkKind kind) {
+    if (!mounted || kind == NetworkKind.none) return;
+    final feed = widget.feed;
+    if (feed.busy || feed.rooms.isNotEmpty || !_isNetworkError(feed.error)) return;
+    unawaited(feed.retry(count: tvPageSize));
+  }
+
+  @override
+  void dispose() {
+    unawaited(_networkSubscription?.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final feed = widget.feed;
+    return ListenableBuilder(
+      listenable: feed,
+      builder: (context, _) {
         final visible = feed.rooms;
-        final rooms = sortingSurface == null ? visible : projectRoomList(ref, visible, sortingSurface!);
+        final rooms = widget.sortingSurface == null ? visible : projectRoomList(ref, visible, widget.sortingSurface!);
         if (rooms.isEmpty) {
-          if (!feed.loaded || feed.busy) return TvSkeletonGrid(columns: columns);
+          if (!feed.loaded || feed.busy) return TvSkeletonGrid(columns: widget.columns);
           if (feed.error != null) {
             return TvStatusView.failure(feed.error, onRetry: () => unawaited(feed.retry(count: tvPageSize)));
           }
           return TvStatusView(
             icon: TvIcons.noRooms,
             title: i18n('empty_live_title'),
-            subtitle: i18n(emptyHint),
+            subtitle: i18n(widget.emptyHint),
             actions: [
               TvStatusAction(
                 icon: AppIcons.refresh,
@@ -91,16 +123,16 @@ class TvFeedGrid extends StatelessWidget {
           );
         }
         return TvRoomGrid(
-          key: gridKey,
+          key: widget.gridKey,
           rooms: rooms,
-          onLeaveUp: onLeaveUp,
+          onLeaveUp: widget.onLeaveUp,
           onEndReached: () {
             if (feed.hasMore && !feed.busy) unawaited(feed.ensure(rooms.length + tvPageSize));
           },
         );
       },
-    ),
-  );
+    );
+  }
 }
 
 /// Recommended rooms (pure_live_TV `HotPage`, v4's popular catalogue): one
@@ -181,7 +213,8 @@ class _TvPopularPaneState extends ConsumerState<TvPopularPane> {
   void _select(String platform) {
     setState(() => _current = platform);
     _catalog.currentPlatform = platform;
-    unawaited(_catalog.feedOf(platform).open(count: tvPageSize));
+    final feed = _catalog.feedOf(platform);
+    unawaited(feed.loaded ? feed.refreshIfStale(count: tvPageSize) : feed.open(count: tvPageSize));
   }
 
   @override

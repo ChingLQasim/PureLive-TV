@@ -12,6 +12,8 @@ import 'package:pure_live/app/bootstrap.dart';
 import 'package:pure_live/app/network.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/app/ui_mode.dart';
+import 'package:pure_live/features/favorite/favorite_controller.dart';
+import 'package:pure_live/features/favorite/favorite_rules.dart';
 import 'package:pure_live/features/live_play/logic/background_playback.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/features/live_play/player/video_frame_export.dart';
@@ -167,6 +169,8 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   bool _chatOpen = false;
   List<LiveRoom> _playlist = const [];
   int _index = 0;
+  TvFollowPlaylistSource? _followSource;
+  FavoriteController? _favorites;
   LiveRoomController? _controller;
   AutoRoomSwitch? _autoRoomSwitch;
   late final TimedRoomRotation _rotation = TimedRoomRotation(switchTo: _rotateTo);
@@ -239,7 +243,15 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       _problem = i18n('get_room_info_failed_retry');
       return;
     }
-    if (arguments is TvRoomArgs) _shown = arguments.shown;
+    if (arguments is TvRoomArgs) {
+      _shown = arguments.shown;
+      _followSource = arguments.followSource;
+    }
+    if (_followSource != null) {
+      final favorites = ref.read(favoriteControllerProvider);
+      _favorites = favorites;
+      favorites.addListener(_syncFollowPlaylist);
+    }
     final at = list.indexWhere(room.hasSameIdentity);
     _playlist = at < 0 ? [room, ...list] : list;
     _index = at < 0 ? 0 : at;
@@ -669,8 +681,46 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     return pending;
   }
 
+  static bool _samePlaylistEntry(LiveRoom a, LiveRoom b) =>
+      a.hasSameIdentity(b) && a.title == b.title && a.nick == b.nick && a.liveStatus == b.liveStatus;
+
+  void _syncFollowPlaylist() {
+    final source = _followSource;
+    final favorites = _favorites;
+    if (!mounted || source == null || favorites == null || _rotation.active) return;
+    final sites = ref.read(sitesProvider);
+    final nextList = [
+      for (final room in favorites.roomsForCategory(
+        source.group,
+        source.platform,
+        tagId: source.tagId,
+        viewId: source.viewId,
+      ))
+        if (SiteIds.isSupported(room.platform.trim().toLowerCase()) &&
+            room.roomId.isNotEmpty &&
+            sites.maybeOf(room.platform) != null)
+          room,
+    ];
+    final currentRoom = _controller?.room ?? (_index < _playlist.length ? _playlist[_index] : null);
+    if (currentRoom != null && !nextList.any(currentRoom.hasSameIdentity)) {
+      nextList.insert(_index.clamp(0, nextList.length), currentRoom);
+    }
+    final nextIndex = currentRoom == null ? 0 : nextList.indexWhere(currentRoom.hasSameIdentity);
+    final resolvedIndex = nextIndex < 0 ? 0 : nextIndex;
+    final unchanged =
+        resolvedIndex == _index &&
+        nextList.length == _playlist.length &&
+        List.generate(nextList.length, (i) => i).every((i) => _samePlaylistEntry(nextList[i], _playlist[i]));
+    if (unchanged) return;
+    setState(() {
+      _playlist = nextList;
+      _index = resolvedIndex;
+    });
+  }
+
   @override
   void dispose() {
+    _favorites?.removeListener(_syncFollowPlaylist);
     _roomAreaVisit.dispose();
     _rotationLifecycle.dispose();
     unawaited(_mirrorSubscription?.cancel());
@@ -744,6 +794,13 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
 
   void _openPanel() {
     _hideControls?.cancel();
+    final favorites = _favorites;
+    final source = _followSource;
+    if (source != null && favorites != null) {
+      unawaited(
+        favorites.refreshIfStale(platform: source.platform, tagId: source.viewId == null ? source.tagId : allTags),
+      );
+    }
     setState(() {
       _panel = true;
       _settings = false;
@@ -1216,7 +1273,17 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
                         top: 0,
                         left: 0,
                         bottom: 0,
-                        child: TvRoomList(rooms: _playlist, current: _index, onPick: switchTo),
+                        child: _followSource != null && _favorites != null
+                            ? ListenableBuilder(
+                                listenable: _favorites!,
+                                builder: (context, _) => TvRoomList(
+                                  rooms: _playlist,
+                                  current: _index,
+                                  refreshing: _favorites!.refreshing,
+                                  onPick: switchTo,
+                                ),
+                              )
+                            : TvRoomList(rooms: _playlist, current: _index, onPick: switchTo),
                       ),
                     if (_chatOpen)
                       Positioned(

@@ -10,7 +10,9 @@ import 'package:pure_live/app/network.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/route_args.dart';
+import 'package:pure_live/routes/route_observer.dart';
 import 'package:pure_live/shared/areas/areas_common.dart';
+import 'package:pure_live/shared/navigation/home_menu.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
 import 'package:pure_live/shared/rooms/room_feed.dart';
 import 'package:pure_live/shared/rooms/room_list_tools.dart';
@@ -42,10 +44,14 @@ class TvAreaRoomsPage extends ConsumerStatefulWidget {
 class _TvAreaRoomsPageState extends ConsumerState<TvAreaRoomsPage> {
   final GlobalKey<TvRoomGridState> _grid = GlobalKey();
   final FocusNode _follow = FocusNode(debugLabel: 'area follow');
+  final FocusNode _refreshFocus = FocusNode(debugLabel: 'area refresh');
   final FocusNode _sortFocus = FocusNode(debugLabel: 'TV area loaded sort');
   RoomFeed? _feed;
   LiveArea? _area;
   bool _focused = false;
+  DateTime? _backgroundedAt;
+  AppLifecycleListener? _lifecycle;
+  ModalRoute<dynamic>? _route;
 
   Future<void> _sortLoaded() async {
     await chooseLoadedRoomListOrder(
@@ -60,6 +66,8 @@ class _TvAreaRoomsPageState extends ConsumerState<TvAreaRoomsPage> {
   @override
   void initState() {
     super.initState();
+    liveRouteObserver.addListener(_onRouteEvent);
+    _lifecycle = AppLifecycleListener(onStateChange: _onLifecycle);
     final arguments = widget.route.arguments;
     if (arguments case [final LiveSite site, final LiveArea area]) {
       _area = area;
@@ -80,6 +88,33 @@ class _TvAreaRoomsPageState extends ConsumerState<TvAreaRoomsPage> {
     }
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+  }
+
+  void _onRouteEvent(RouteEvent event) {
+    if (event.kind != RouteEventKind.pop || event.route is PopupRoute<dynamic> || !mounted) return;
+    final route = _route;
+    if (route == null || identical(event.route, route)) return;
+    if (!identical(liveRouteObserver.topPageRoute, route) && !route.isCurrent) return;
+    unawaited(_feed?.refreshIfStale(count: tvPageSize));
+  }
+
+  void _onLifecycle(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      _backgroundedAt ??= DateTime.now();
+      return;
+    }
+    if (state != AppLifecycleState.resumed) return;
+    final away = _backgroundedAt;
+    _backgroundedAt = null;
+    if (away == null || DateTime.now().difference(away) < HomeSignals.resumeRefreshAfter) return;
+    if (!mounted || !(_route?.isCurrent ?? false)) return;
+    unawaited(_feed?.refreshIfStale(count: tvPageSize));
+  }
+
   void _loaded() {
     final feed = _feed;
     if (_focused || feed == null || feed.rooms.isEmpty) return;
@@ -91,9 +126,12 @@ class _TvAreaRoomsPageState extends ConsumerState<TvAreaRoomsPage> {
 
   @override
   void dispose() {
+    liveRouteObserver.removeListener(_onRouteEvent);
+    _lifecycle?.dispose();
     _feed?.removeListener(_loaded);
     _feed?.dispose();
     _follow.dispose();
+    _refreshFocus.dispose();
     _sortFocus.dispose();
     super.dispose();
   }
@@ -140,7 +178,30 @@ class _TvAreaRoomsPageState extends ConsumerState<TvAreaRoomsPage> {
                             onKey: (_, event) {
                               if ((event is KeyDownEvent || event is KeyRepeatEvent) &&
                                   event.logicalKey == LogicalKeyboardKey.arrowRight &&
-                                  _sortFocus.context != null) {
+                                  _refreshFocus.context != null) {
+                                _refreshFocus.requestFocus();
+                                return KeyEventResult.handled;
+                              }
+                              return KeyEventResult.ignored;
+                            },
+                          ),
+                          TvButton(
+                            key: const ValueKey('tv-area-refresh'),
+                            focusNode: _refreshFocus,
+                            icon: AppIcons.refresh,
+                            label: i18n('tv_refresh'),
+                            onTap: () => unawaited(feed.refresh(count: tvPageSize)),
+                            onKey: (_, event) {
+                              if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+                              if (event.logicalKey == LogicalKeyboardKey.arrowDown &&
+                                  (_grid.currentState?.enter() ?? false)) {
+                                return KeyEventResult.handled;
+                              }
+                              if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+                                _follow.requestFocus();
+                                return KeyEventResult.handled;
+                              }
+                              if (event.logicalKey == LogicalKeyboardKey.arrowRight && _sortFocus.context != null) {
                                 _sortFocus.requestFocus();
                                 return KeyEventResult.handled;
                               }
@@ -159,8 +220,11 @@ class _TvAreaRoomsPageState extends ConsumerState<TvAreaRoomsPage> {
                                   (_grid.currentState?.enter() ?? false)) {
                                 return KeyEventResult.handled;
                               }
-                              if (event.logicalKey == LogicalKeyboardKey.arrowLeft ||
-                                  event.logicalKey == LogicalKeyboardKey.arrowUp) {
+                              if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+                                _refreshFocus.requestFocus();
+                                return KeyEventResult.handled;
+                              }
+                              if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
                                 _follow.requestFocus();
                                 return KeyEventResult.handled;
                               }

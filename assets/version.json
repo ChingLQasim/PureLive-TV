@@ -1,21 +1,21 @@
 {
-  "version": "0.2.1",
-  "build_number": 4,
-  "version_num": 2010004,
-  "version_desc": "修复虎牙/抖音纯扫码登录评审问题（日志脱敏、二维码居中填充、双栏路由、遥控器焦点隔离、虎牙 302 Cookie 换票与登录凭据校验）",
+  "version": "0.2.2",
+  "build_number": 5,
+  "version_num": 2020005,
+  "version_desc": "修复切换/退回关注页未实时刷新开播状态，补充房间级 30 秒新鲜度去重、抖音状态刷新跳过 HEVC 网页请求、直播间详情快照回写与关注抽屉实时同步、热门/分区 3 分钟软刷新及断网恢复补刷",
   "prerelease": true,
-  "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.2.1+4",
+  "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.2.2+5",
   "android_abis": [
     "arm64-v8a"
   ],
   "platforms": {
     "android": {
-      "version": "0.2.1",
-      "build_number": 4,
-      "version_num": 2010004,
-      "version_desc": "修复虎牙/抖音纯扫码登录评审问题（日志脱敏、二维码居中填充、双栏路由、遥控器焦点隔离、虎牙 302 Cookie 换票与登录凭据校验）",
+      "version": "0.2.2",
+      "build_number": 5,
+      "version_num": 2020005,
+      "version_desc": "修复切换/退回关注页未实时刷新开播状态，补充房间级 30 秒新鲜度去重、抖音状态刷新跳过 HEVC 网页请求、直播间详情快照回写与关注抽屉实时同步、热门/分区 3 分钟软刷新及断网恢复补刷",
       "prerelease": true,
-      "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.2.1+4",
+      "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.2.2+5",
       "android_abis": [
         "arm64-v8a"
       ]
