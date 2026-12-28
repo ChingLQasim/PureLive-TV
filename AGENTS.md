@@ -16,7 +16,7 @@
   1. `apps/pure_live/pubspec.yaml`（`version: <ver>+<build>`）
   2. `apps/pure_live/lib/shared/version/app_version.dart`（`pubspecVersion`、`pubspecBuild`）
   3. 基准 `assets/version.json` 与 `assets/releases.json`（`version_num = major*1e8 + minor*1e6 + patch*1e4 + build`）
-- **测试版规则**：`major == 0` 时工作流自动设为 `prerelease: true` 并使用 `gh release create --prerelease`（**禁止**与 `--latest` 同时传递）。
+- **正式版规则**：所有发布默认标记为正式 Release（`prerelease: false`，使用 `gh release create --latest`），不再因 `major == 0` 自动设为 pre-release。
 - **应用标识不变量**：保持 `applicationId = "com.mystyle.purelive.ac"`、release 显示名 `android:label = "Pure Live TV"`、`namespace = "com.mystyle.purelive"` 及固定 release 签名不变，确保后续无损覆盖升级。
 - **安装包命名**：Release 资产文件名 `PureLive-<version>-<build>-android-arm64-v8a-release.apk` 被 `update_feed.dart` 与 `integrity_manifest.py` 绑定校验，**不可去掉版本号**。
 - **测试断言注意**：若当前 `appVersion` 为 `0.x`，版本测试中用于代表“更旧版本”的样例必须使用 `0.0.9` 等真正低于 `appVersion` 的版本号。
