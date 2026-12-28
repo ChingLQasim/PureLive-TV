@@ -1,5 +1,34 @@
 [
   {
+    "version": "0.2.2",
+    "build_number": 5,
+    "title": "PureLive TV v0.2.2+5",
+    "date": "2026-12-28",
+    "github": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.2.2+5",
+    "author": {
+      "name": "ChingLQasim",
+      "avatar": "https://github.com/ChingLQasim.png",
+      "profile": "https://github.com/ChingLQasim"
+    },
+    "changelog": "## What's Changed\n* fix(tv): 补齐关注与浏览页实时状态刷新并做新鲜度节流 (v0.2.2+5) by @ChingLQasim in https://github.com/ChingLQasim/PureLive-TV/pull/5\n\n\n**Full Changelog**: https://github.com/ChingLQasim/PureLive-TV/compare/v0.2.1+4...v0.2.2+5",
+    "files": [
+      {
+        "name": "SHA256SUMS.txt",
+        "size": "0.00mb",
+        "downloads": 0,
+        "url": "https://github.com/ChingLQasim/PureLive-TV/releases/download/v0.2.2+5/SHA256SUMS.txt"
+      },
+      {
+        "name": "PureLive-0.2.2-5-android-arm64-v8a-release.apk",
+        "size": "56.39mb",
+        "downloads": 0,
+        "url": "https://github.com/ChingLQasim/PureLive-TV/releases/download/v0.2.2+5/PureLive-0.2.2-5-android-arm64-v8a-release.apk",
+        "size_bytes": 59130946,
+        "sha256": "2d18a364b9164f9119579a923273a955bf559296022ab3176e612179fbf3945b"
+      }
+    ]
+  },
+  {
     "version": "0.2.1",
     "build_number": 4,
     "title": "PureLive TV v0.2.1+4",
