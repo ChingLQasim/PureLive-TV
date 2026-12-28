@@ -3,7 +3,7 @@
   "build_number": 5,
   "version_num": 2020005,
   "version_desc": "## What's Changed\n* fix(tv): 补齐关注与浏览页实时状态刷新并做新鲜度节流 (v0.2.2+5) by @ChingLQasim in https://github.com/ChingLQasim/PureLive-TV/pull/5\n\n\n**Full Changelog**: https://github.com/ChingLQasim/PureLive-TV/compare/v0.2.1+4...v0.2.2+5",
-  "prerelease": true,
+  "prerelease": false,
   "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.2.2+5",
   "android_abis": [
     "arm64-v8a"
@@ -14,7 +14,7 @@
       "build_number": 5,
       "version_num": 2020005,
       "version_desc": "## What's Changed\n* fix(tv): 补齐关注与浏览页实时状态刷新并做新鲜度节流 (v0.2.2+5) by @ChingLQasim in https://github.com/ChingLQasim/PureLive-TV/pull/5\n\n\n**Full Changelog**: https://github.com/ChingLQasim/PureLive-TV/compare/v0.2.1+4...v0.2.2+5",
-      "prerelease": true,
+      "prerelease": false,
       "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.2.2+5",
       "android_abis": [
         "arm64-v8a"
