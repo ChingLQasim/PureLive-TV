@@ -20,6 +20,7 @@ import 'package:pure_live/shared/account_follow_sync.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/tv/home/tv_home_page.dart';
 import 'package:pure_live/tv/pages/tv_popular_pane.dart' show showTvPlatformPicker;
+import 'package:pure_live/tv/tv_navigation.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_focus_region.dart';
@@ -350,6 +351,11 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
             showPlatform: _platform == allPlatforms,
             showFollowed: false,
             onLeaveUp: leaveUp,
+            onOpen: (room, _) => openTvRoom(
+              room,
+              playlist: rooms,
+              followSource: TvFollowPlaylistSource(group: _group, platform: _platform, tagId: _tag, viewId: _viewId),
+            ),
           );
         }
         final showTagBar = controller.rooms.isNotEmpty && tagEntries.length > 1;

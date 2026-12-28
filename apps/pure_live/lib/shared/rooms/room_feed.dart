@@ -247,7 +247,12 @@ final class RoomFeed extends ChangeNotifier {
     List<LiveRoom> Function(String platform, List<LiveRoom> rooms)? rank,
     this.maxRooms,
     this.precheck,
-  }) : rank = rank ?? _unranked;
+    DateTime Function()? now,
+  }) : rank = rank ?? _unranked,
+       _now = now ?? DateTime.now;
+
+  /// Default freshness window for soft refreshes of browsing feeds.
+  static const Duration defaultStaleAfter = Duration(minutes: 3);
 
   static List<LiveRoom> _unranked(String platform, List<LiveRoom> rooms) => rooms;
 
@@ -272,6 +277,7 @@ final class RoomFeed extends ChangeNotifier {
   /// Requests per load before it gives up (3.x).
   static const int maxRequests = 20;
 
+  final DateTime Function() _now;
   RoomSource _source;
   List<LiveRoom> _rooms = const [];
   Set<String> _keys = {};
@@ -283,9 +289,13 @@ final class RoomFeed extends ChangeNotifier {
   bool _disposed = false;
   Object? _error;
   bool _errorOnRefresh = false;
+  DateTime? _lastRefreshedAt;
   int _generation = 0;
   CancelToken? _cancel;
   Future<void>? _active;
+
+  /// When this feed last completed an initial load or refresh.
+  DateTime? get lastRefreshedAt => _lastRefreshedAt;
 
   /// The desktop page shown (1-based).
   int page = 1;
@@ -341,6 +351,15 @@ final class RoomFeed extends ChangeNotifier {
     return ensure(count);
   }
 
+  /// Refreshes when [lastRefreshedAt] is missing, stale, or older than [staleAfter].
+  Future<void> refreshIfStale({required int count, Duration staleAfter = defaultStaleAfter}) {
+    if (_disposed || _busy || !_loaded) return Future.value();
+    if (_error != null) return Future.value();
+    final last = _lastRefreshedAt;
+    if (!_stale && last != null && _now().difference(last) < staleAfter) return Future.value();
+    return refresh(count: count);
+  }
+
   /// Fetches until [count] rooms are shown or the platform has no more.
   Future<void> ensure(int count) {
     final active = _active;
@@ -388,6 +407,7 @@ final class RoomFeed extends ChangeNotifier {
       );
       if (generation != _generation) return;
       _loaded = true;
+      _lastRefreshedAt ??= _now();
     } on Object catch (error) {
       if (generation != _generation) return;
       _error = error;
@@ -427,6 +447,7 @@ final class RoomFeed extends ChangeNotifier {
       _hasMore = hasMore;
       _stale = false;
       page = 1;
+      _lastRefreshedAt = _now();
     } on Object catch (error) {
       if (generation != _generation) return;
       if (_rooms.isEmpty && result.rooms.isNotEmpty) {

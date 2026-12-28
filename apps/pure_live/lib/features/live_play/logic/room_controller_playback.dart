@@ -562,6 +562,7 @@ extension _RoomPlaybackOps on LiveRoomController {
     if (playing && !reload) _sawOffline = !fetched.isPlayableNow;
     _room = _room.mergeFrom(fetched).withAudienceFallbackFrom(_room);
     _notify();
+    unawaited(_saveFollowSnapshot());
     if (!playing || reload) return;
     if (newBroadcast || argumentsRetired) {
       unawaited(_renewDanmaku('a new broadcast'));

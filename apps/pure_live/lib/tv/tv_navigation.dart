@@ -6,13 +6,33 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_path.dart';
 
+/// Identifies the follows category that opened a TV room, so its side room
+/// list can refresh and stay in sync with newly live followed streamers.
+@immutable
+final class TvFollowPlaylistSource {
+  /// Creates the source description.
+  const new({required this.group, required this.platform, required this.tagId, this.viewId});
+
+  /// Follow status tab (`live`, `replay`, or `offline`).
+  final FollowGroup group;
+
+  /// Selected platform filter (`allPlatforms` for all).
+  final String platform;
+
+  /// Selected tag filter (`allTags` for all).
+  final String tagId;
+
+  /// Selected custom view id, if any.
+  final String? viewId;
+}
+
 /// How the TV room is opened: the room and the list it came from, which the
 /// room switches through with Up and Down and shows in its side list
 /// (pure_live_TV `LivePlayArgs.playlist`).
 @immutable
 final class TvRoomArgs {
   /// Creates the arguments.
-  const new({required this.room, this.playlist = const [], this.shown});
+  const new({required this.room, this.playlist = const [], this.shown, this.followSource});
 
   /// The room to open.
   final LiveRoom room;
@@ -24,6 +44,9 @@ final class TvRoomArgs {
   /// Set by the room to the room it shows (switching channels changes it),
   /// so the page below knows where to put the focus back.
   final ValueNotifier<LiveRoom?>? shown;
+
+  /// Follows category that opened this room, when opened from the follows grid.
+  final TvFollowPlaylistSource? followSource;
 
   /// [room]'s place in [playlist] (by identity), or -1.
   int get index => playlist.indexWhere(room.hasSameIdentity);
@@ -38,7 +61,11 @@ bool _opening = false;
 /// The checks are the phone's (`AppNavigator.toLiveRoomDetail`): a retired
 /// platform or a missing id is refused with the same words, and a second
 /// request while one opens is ignored.
-Future<LiveRoom?> openTvRoom(LiveRoom room, {List<LiveRoom> playlist = const []}) async {
+Future<LiveRoom?> openTvRoom(
+  LiveRoom room, {
+  List<LiveRoom> playlist = const [],
+  TvFollowPlaylistSource? followSource,
+}) async {
   if (_opening) return null;
   final platform = room.platform.trim().toLowerCase();
   if (platform.isEmpty || room.roomId.isEmpty || !SiteIds.isSupported(platform)) {
@@ -55,7 +82,7 @@ Future<LiveRoom?> openTvRoom(LiveRoom room, {List<LiveRoom> playlist = const []}
   try {
     await AppNavigator.toNamed<Object?>(
       RoutePath.kLivePlay,
-      arguments: TvRoomArgs(room: room, playlist: playable, shown: shown),
+      arguments: TvRoomArgs(room: room, playlist: playable, shown: shown, followSource: followSource),
     );
     return shown.value;
   } finally {

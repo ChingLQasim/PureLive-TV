@@ -7,9 +7,12 @@ import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/features/favorite/favorite_controller.dart';
 import 'package:pure_live/features/live_play/logic/predictive_back.dart';
+import 'package:pure_live/features/popular/popular_catalog.dart';
 import 'package:pure_live/features/version/update_prompt.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/routes/route_observer.dart';
 import 'package:pure_live/shared/navigation/home_menu.dart';
 import 'package:pure_live/shared/version/update_feed.dart';
 import 'package:pure_live/tv/pages/tv_areas_pane.dart';
@@ -208,6 +211,7 @@ class _TvHomePageState extends ConsumerState<TvHomePage> with WidgetsBindingObse
   final Map<TvPane, bool Function()> _backHandlers = {};
   DateTime? _backgroundedAt;
   Timer? _updateTimer;
+  ModalRoute<dynamic>? _route;
   bool _menuFocused = false;
   bool _asking = false;
 
@@ -225,6 +229,7 @@ class _TvHomePageState extends ConsumerState<TvHomePage> with WidgetsBindingObse
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     FocusManager.instance.addListener(_remember);
+    liveRouteObserver.addListener(_onRouteEvent);
     // The first destination shown when "关注" is hidden (A17.9 c11).
     final settings = ref.read(storeProvider).settings;
     final shown = TvPane.menuOf(
@@ -278,8 +283,15 @@ class _TvHomePageState extends ConsumerState<TvHomePage> with WidgetsBindingObse
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+  }
+
+  @override
   void dispose() {
     unawaited(RoomBackChannel.instance.release(this));
+    liveRouteObserver.removeListener(_onRouteEvent);
     WidgetsBinding.instance.removeObserver(this);
     FocusManager.instance.removeListener(_remember);
     _updateTimer?.cancel();
@@ -396,6 +408,29 @@ class _TvHomePageState extends ConsumerState<TvHomePage> with WidgetsBindingObse
     return tvFocusFirst(_paneNode(_pane));
   }
 
+  void _refreshPaneIfStale(TvPane pane) {
+    if (!mounted) return;
+    switch (pane) {
+      case TvPane.favorites:
+        unawaited(ref.read(favoriteControllerProvider).refreshIfStale());
+      case TvPane.popular:
+        if (!_visited.contains(TvPane.popular)) return;
+        final catalog = ref.read(popularCatalogProvider);
+        final current = catalog.currentPlatform;
+        if (current != null) unawaited(catalog.feedOf(current).refreshIfStale(count: tvPageSize));
+      case _:
+        break;
+    }
+  }
+
+  void _onRouteEvent(RouteEvent event) {
+    if (event.kind != RouteEventKind.pop || event.route is PopupRoute<dynamic> || !mounted) return;
+    final route = _route;
+    if (route == null || identical(event.route, route)) return;
+    if (!identical(liveRouteObserver.topPageRoute, route) && !route.isCurrent) return;
+    _refreshPaneIfStale(_pane);
+  }
+
   void _select(TvPane pane) {
     if (pane == _pane) {
       if (pane == TvPane.favorites) HomeSignals.favoritesReselected.value++;
@@ -406,6 +441,7 @@ class _TvHomePageState extends ConsumerState<TvHomePage> with WidgetsBindingObse
       _pane = pane;
       _visited.add(pane);
     });
+    _refreshPaneIfStale(pane);
     // A loading placeholder has no target. Resume only when content notifies
     // readiness, while this destination and the user's entry intent still own it.
     _requestEntry();
@@ -452,6 +488,7 @@ class _TvHomePageState extends ConsumerState<TvHomePage> with WidgetsBindingObse
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.arrowRight) {
+      _refreshPaneIfStale(_pane);
       if (!_enter()) _requestEntry();
       return KeyEventResult.handled;
     }

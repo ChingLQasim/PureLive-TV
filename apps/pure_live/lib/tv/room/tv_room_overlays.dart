@@ -356,7 +356,7 @@ class TvRoomControls extends StatelessWidget {
 /// switches to a room.
 class TvRoomList extends StatefulWidget {
   /// Creates the list.
-  const new({required this.rooms, required this.current, required this.onPick, super.key});
+  const new({required this.rooms, required this.current, required this.onPick, this.refreshing = false, super.key});
 
   /// The rooms.
   final List<LiveRoom> rooms;
@@ -366,6 +366,9 @@ class TvRoomList extends StatefulWidget {
 
   /// Switches to a room.
   final ValueChanged<int> onPick;
+
+  /// Shows a compact loading indicator while the list refreshes.
+  final bool refreshing;
 
   @override
   State<TvRoomList> createState() => _TvRoomListState();
@@ -410,9 +413,22 @@ class _TvRoomListState extends State<TvRoomList> {
         children: [
           Padding(
             padding: EdgeInsets.fromLTRB(scale.px(20), scale.px(TvOverscan.vertical), scale.px(20), scale.px(12)),
-            child: Text(
-              '${i18n('tv_room_list')} (${rooms.length})',
-              style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${i18n('tv_room_list')} (${rooms.length})',
+                    style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
+                  ),
+                ),
+                if (widget.refreshing)
+                  SizedBox(
+                    key: const ValueKey('tv-room-list-refreshing'),
+                    width: scale.px(14),
+                    height: scale.px(14),
+                    child: CircularProgressIndicator(strokeWidth: scale.px(2), color: palette.accent),
+                  ),
+              ],
             ),
           ),
           Expanded(

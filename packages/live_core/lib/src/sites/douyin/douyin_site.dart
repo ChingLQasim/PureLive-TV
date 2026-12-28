@@ -522,21 +522,21 @@ final class DouyinSite extends LiveSite
   /// A room by web_rid, or by a broadcast's room_id (over 16 digits; its
   /// identity becomes the owner's web_rid, and an ended broadcast is
   /// queried again by that web_rid, as in 3.x).
-  Future<_Fetched> _fetch(String roomId) async {
+  Future<_Fetched> _fetch(String roomId, {bool includeHevc = true}) async {
     final id = roomId.trim();
     if (id.isEmpty) throw const NotFound(_site, 'empty room id');
-    if (!DouyinApi.isRoomId(id)) return await _byWebRid(id);
+    if (!DouyinApi.isRoomId(id)) return await _byWebRid(id, includeHevc: includeHevc);
     final reflowed = await _reflow(id);
     if (!reflowed.room.sessionEnded) return reflowed;
-    return await _byWebRid(reflowed.room.room.roomId);
+    return await _byWebRid(reflowed.room.room.roomId, includeHevc: includeHevc);
   }
 
   /// enter, then the room page when enter fails for any reason but NotFound
   /// (3.x fell back on every error, so a missing room surfaced as a failed
   /// HEAD request). A page without the room state reports enter's error.
-  Future<_Fetched> _byWebRid(String webRid) async {
+  Future<_Fetched> _byWebRid(String webRid, {bool includeHevc = true}) async {
     try {
-      return await _enter(webRid);
+      return await _enter(webRid, includeHevc: includeHevc);
     } on NotFound {
       rethrow;
     } on SiteError catch (enterError) {
@@ -548,7 +548,7 @@ final class DouyinSite extends LiveSite
     }
   }
 
-  Future<_Fetched> _enter(String webRid) async {
+  Future<_Fetched> _enter(String webRid, {bool includeHevc = true}) async {
     final cookie = await _cookie();
     final response = await _get(
       _signer.signedUrl(Uri.https(_live, '/webcast/room/web/enter/'), {
@@ -561,7 +561,7 @@ final class DouyinSite extends LiveSite
       DouyinApi.apiHeaders(cookie),
     );
     var room = DouyinApi.enter(response.text, webRid: webRid, status: response.status, headers: response.headers);
-    if (!_preferH264() && !DouyinApi.hasHevc(room.streamUrl)) {
+    if (includeHevc && !_preferH264() && !DouyinApi.hasHevc(room.streamUrl)) {
       final hevc = await _pageHevc(webRid, room.streamUrl);
       if (hevc != null) room = _withHevc(room, hevc);
     }
@@ -721,11 +721,11 @@ final class DouyinSite extends LiveSite
     }
   }
 
-  /// Follow-card refresh: the same lookup without danmaku arguments
-  /// (pure_live_TV).
+  /// Follow-card refresh: the same lookup without danmaku arguments or the
+  /// optional HEVC room-page probe (pure_live_TV).
   @override
   Future<LiveRoom> getRoomDetailForRefresh({required String roomId}) async =>
-      _detail(await _fetch(roomId), danmaku: false);
+      _detail(await _fetch(roomId, includeHevc: false), danmaku: false);
 
   /// The detail already holds the streams; failures are thrown, never an
   /// offline-looking room (REG-DOUYIN-018). No start-time request.
@@ -740,10 +740,10 @@ final class DouyinSite extends LiveSite
   // Streams -------------------------------------------------------------------
 
   /// [detail]'s stream data, fetched when the room came from elsewhere (a
-  /// follow, a list).
+  /// follow, a list). Keeps the HEVC room-page probe for playback.
   Future<DouyinRoomData> _data(LiveRoom detail) async => switch (detail.data) {
     final DouyinRoomData data => data,
-    _ => (await getRoomDetailForRefresh(roomId: detail.roomId)).data! as DouyinRoomData,
+    _ => _detail(await _fetch(detail.roomId), danmaku: false).data! as DouyinRoomData,
   };
 
   /// The video qualities, best first; an offline room, or a live one without
