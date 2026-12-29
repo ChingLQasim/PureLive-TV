@@ -15,6 +15,8 @@ const _site = 'douyin';
 const _live = 'live.douyin.com';
 const _amemv = 'webcast.amemv.com';
 const _partitionPath = '/webcast/web/partition/detail/room/v2/';
+const _followFeedPath = '/webcast/web/feed/follow/';
+const _followTopPath = '/webcast/feed/follow_top/';
 
 /// Rooms per area page (3.x ignored the caller's page size).
 const _areaPageSize = 15;
@@ -88,7 +90,12 @@ final class DouyinRoomData {
 /// offline room.
 final class DouyinSite extends LiveSite
     with LiveSiteLinks
-    implements LiveSiteRoomRefresher, LiveSiteRecordRoomResolver, LivePlayUrlResolver, LivePlayRecoveryResolver {
+    implements
+        LiveSiteRoomRefresher,
+        LiveSiteAccountFollows,
+        LiveSiteRecordRoomResolver,
+        LivePlayUrlResolver,
+        LivePlayRecoveryResolver {
   /// Creates the adapter. [cookies] holds the user's cookie, if any; [now]
   /// and [random] (visitor id, msToken, a_bogus) are injectable for tests.
   factory(
@@ -726,6 +733,82 @@ final class DouyinSite extends LiveSite
   @override
   Future<LiveRoom> getRoomDetailForRefresh({required String roomId}) async =>
       _detail(await _fetch(roomId, includeHevc: false), danmaku: false);
+
+  @override
+  Future<List<LiveRoom>> getAccountFollows() async {
+    final cookie = _login();
+    if (cookie.isEmpty) {
+      throw const NeedsLogin(_site, 'account follows require login');
+    }
+    final headers = DouyinApi.apiHeaders(cookie);
+    final seen = <String>{};
+    final collected = <LiveRoom>[];
+    final initialResponse = await _get(
+      Uri.https(_live, _followFeedPath, {
+        'aid': DouyinApi.aid,
+        'app_name': 'douyin_web',
+        'live_id': '1',
+        'device_platform': 'webapp',
+        'language': 'zh-CN',
+        'channel': 'channel_pc_web',
+        'request_tag_from': 'web',
+        'scene': 'aweme_pc_follow_top',
+      }),
+      headers,
+    );
+    final initial = DouyinApi.accountFollows(
+      initialResponse.text,
+      status: initialResponse.status,
+      headers: initialResponse.headers,
+    );
+    for (final room in initial.rooms) {
+      if (seen.add(room.identityKey)) collected.add(room);
+    }
+
+    // `follow_top` paginates additional currently live followed rooms; it can
+    // silently return empty when unauthenticated, so it only runs after the
+    // authenticated `web/feed/follow/` call succeeded.
+    try {
+      final seenInFollowTop = <String>{};
+      var cursor = '0';
+      const maxPages = 20;
+      for (var page = 0; page < maxPages; page++) {
+        final response = await _get(
+          Uri.https(_live, _followTopPath, {
+            'aid': DouyinApi.aid,
+            'app_name': 'douyin_web',
+            'live_id': '1',
+            'device_platform': 'web',
+            'language': 'zh-CN',
+            'enter_source': 'homepage_pc_followtop',
+            'need_pinned_info': '0',
+            'follow_session_id': cursor,
+            'source_key': 'web_homepage_follow_top',
+            'webcast_version_code': '170400',
+            'version_code': '170400',
+            'need_map': '1',
+          }),
+          headers,
+        );
+        final parsed = DouyinApi.accountFollows(response.text, status: response.status, headers: response.headers);
+        var addedInTop = 0;
+        for (final room in parsed.rooms) {
+          if (seenInFollowTop.add(room.identityKey)) addedInTop++;
+          if (seen.add(room.identityKey)) collected.add(room);
+        }
+        final nextCursor = parsed.followSessionId;
+        if (!parsed.hasMore || parsed.rawCount == 0 || addedInTop == 0 || nextCursor == null || nextCursor == cursor) {
+          break;
+        }
+        cursor = nextCursor;
+      }
+    } on NeedsLogin {
+      rethrow;
+    } on SiteError {
+      // Keep the rooms already fetched from the primary follow feed.
+    }
+    return collected;
+  }
 
   /// The detail already holds the streams; failures are thrown, never an
   /// offline-looking room (REG-DOUYIN-018). No start-time request.

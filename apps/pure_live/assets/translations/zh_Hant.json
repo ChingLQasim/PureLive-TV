@@ -836,7 +836,7 @@
     "follow_sync_auto_done": "已同步{name}關注：新增 {added} 個",
     "follow_sync_done": "已同步平台關注：新增 {added} 個（共拉取 {total} 個）",
     "follow_sync_failed": "同步平台關注失敗，請檢查帳號登入狀態",
-    "follow_sync_no_account": "請先登入鬥魚或嗶哩嗶哩帳號後再同步關注",
+    "follow_sync_no_account": "請先登入至少一個平台帳號後再同步關注",
     "follow_sync_platform": "同步平台關注",
     "follow_sync_up_to_date": "平台關注已是最新（共檢查 {total} 個）",
     "followed": "已關注",

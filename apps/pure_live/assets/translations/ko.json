@@ -837,7 +837,7 @@
     "follow_sync_auto_done": "{name} 팔로우 동기화 완료: +{added}",
     "follow_sync_done": "계정 팔로우 동기화 완료: +{added} ({total}개 확인)",
     "follow_sync_failed": "팔로우 동기화에 실패했습니다. 로그인 상태를 확인하세요",
-    "follow_sync_no_account": "동기화 전에 Douyu 또는 Bilibili에 로그인하세요",
+    "follow_sync_no_account": "동기화 전에 플랫폼 계정에 로그인하세요",
     "follow_sync_platform": "계정 팔로우 동기화",
     "follow_sync_up_to_date": "팔로우가 최신 상태입니다 ({total}개 확인)",
     "followed": "팔로우 중",

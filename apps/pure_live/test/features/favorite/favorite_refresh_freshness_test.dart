@@ -5,14 +5,16 @@ import 'package:live_core/live_core.dart';
 import 'package:live_store/live_store.dart';
 import 'package:pure_live/app/network.dart';
 import 'package:pure_live/features/favorite/favorite_controller.dart';
+import 'package:pure_live/features/favorite/favorite_rules.dart';
 import 'package:pure_live/features/favorite/follow_refresher.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
+import 'package:pure_live/shared/account_follow_sync.dart';
 import 'package:pure_live/shared/navigation/home_menu.dart';
 
 import '../../support.dart';
 import '../live_play/live_play_support.dart';
 
-final class _RefreshSite extends LiveSite {
+final class _RefreshSite extends LiveSite implements LiveSiteAccountFollows {
   new(this.id, this.rooms);
 
   @override
@@ -24,12 +26,26 @@ final class _RefreshSite extends LiveSite {
   final Map<String, LiveRoom> rooms;
   final Set<String> failIds = {};
   final List<String> requested = [];
+  List<LiveRoom> accountFollows = const [];
+  int accountFollowCalls = 0;
+  Object? accountFollowError;
+  Duration accountFollowDelay = Duration.zero;
+  Completer<void>? accountFollowGate;
 
   @override
   Future<LiveRoom> getRoomDetail({required String roomId}) async {
     requested.add(roomId);
     if (failIds.contains(roomId)) throw ApiChanged(id, 'temporary failure for $roomId');
     return rooms[roomId]!;
+  }
+
+  @override
+  Future<List<LiveRoom>> getAccountFollows() async {
+    accountFollowCalls++;
+    if (accountFollowDelay > Duration.zero) await Future<void>.delayed(accountFollowDelay);
+    if (accountFollowGate != null) await accountFollowGate!.future;
+    if (accountFollowError != null) Error.throwWithStackTrace(accountFollowError!, StackTrace.current);
+    return accountFollows;
   }
 }
 
@@ -205,6 +221,116 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
       final stored = await services.store.follows.all();
       expect(stored.single.title, '新标题');
+    });
+
+    test('refreshIfStale and refreshVisible sync from empty follows and refresh new rooms immediately', () async {
+      final now = DateTime.utc(2026, 12, 29);
+      final huyaRoom = LiveRoom(platform: SiteIds.huya, roomId: '99', nick: '虎主播', title: '旧标题');
+      final site = _RefreshSite(
+        SiteIds.huya,
+        {'99': LiveRoom(platform: SiteIds.huya, roomId: '99', nick: '虎主播', title: '新开播', liveStatus: LiveStatus.live)},
+      )..accountFollows = [huyaRoom];
+      final sites = SiteRegistry({SiteIds.huya: () => site});
+      final services = await testServices(now: () => now);
+      addTearDown(services.close);
+      await services.store.secrets.setCookie(SiteIds.huya, 'udb_uid=1; udb_biztoken=ok');
+      await services.store.settings.set(Settings.refreshFavoriteOnStart, false);
+
+      final controller = FavoriteController(
+        store: services.store,
+        refresher: FollowRefresher(sites: sites, now: () => now),
+        accountSync: AccountFollowSyncService(store: services.store, sites: sites),
+        now: () => now,
+      )..start();
+      addTearDown(controller.dispose);
+      await controller.firstCheck;
+      expect(controller.rooms, isEmpty);
+
+      await controller.refreshIfStale();
+      expect(site.accountFollowCalls, 1);
+      expect(site.requested, ['99']);
+      final stored = await services.store.follows.all();
+      expect(stored.single.roomId, '99');
+      expect(stored.single.isLiveNow, isTrue);
+      expect(stored.single.title, '新开播');
+    });
+
+    test('linked account sync enforces soft/manual cooldowns, platform filter, and isolates failures', () async {
+      var now = DateTime.utc(2026, 12, 29);
+      final bili = _RefreshSite(SiteIds.bilibili, {'1': _room('1', status: LiveStatus.live)})
+        ..accountFollows = [_room('1')];
+      final huya = _RefreshSite(
+        SiteIds.huya,
+        {'2': LiveRoom(platform: SiteIds.huya, roomId: '2', nick: 'H2', title: 'H2', liveStatus: LiveStatus.live)},
+      )..accountFollowError = const NeedsLogin(SiteIds.huya, 'expired');
+      final sites = SiteRegistry({SiteIds.bilibili: () => bili, SiteIds.huya: () => huya});
+      final services = await testServices(now: () => now);
+      addTearDown(services.close);
+      await services.store.secrets.setCookie(SiteIds.bilibili, 'SESSDATA=ok');
+      await services.store.secrets.setCookie(SiteIds.huya, 'udb_uid=1; udb_biztoken=expired');
+      await services.store.follows.add(LiveRoom(platform: SiteIds.huya, roomId: '2', nick: 'H2'));
+
+      final controller = FavoriteController(
+        store: services.store,
+        refresher: FollowRefresher(sites: sites, now: () => now),
+        accountSync: AccountFollowSyncService(store: services.store, sites: sites),
+        now: () => now,
+      )..start();
+      addTearDown(controller.dispose);
+      await controller.firstCheck;
+
+      // Bilibili succeeded despite Huya failure, and local Huya room status was still refreshed.
+      expect(bili.accountFollowCalls, 1);
+      expect(huya.accountFollowCalls, 1);
+      expect(bili.requested, ['1']);
+      expect(huya.requested, ['2']);
+
+      // Soft refresh within 3m skips account sync.
+      now = now.add(const Duration(seconds: 60));
+      await controller.refreshIfStale();
+      expect(bili.accountFollowCalls, 1);
+      expect(huya.accountFollowCalls, 1);
+
+      // Manual refresh after 10s syncs only the requested platform.
+      await controller.refreshVisible(platform: SiteIds.bilibili);
+      expect(bili.accountFollowCalls, 2);
+      expect(huya.accountFollowCalls, 1);
+
+      // Repeated manual refresh within 10s is debounced.
+      now = now.add(const Duration(seconds: 5));
+      await controller.refreshVisible(platform: SiteIds.bilibili);
+      expect(bili.accountFollowCalls, 2);
+    });
+
+    test('concurrent account sync calls coalesce into one in-flight request', () async {
+      final now = DateTime.utc(2026, 12, 29);
+      final gate = Completer<void>();
+      final bili = _RefreshSite(SiteIds.bilibili, {'1': _room('1', status: LiveStatus.live)})
+        ..accountFollows = [_room('1')]
+        ..accountFollowGate = gate;
+      final sites = SiteRegistry({SiteIds.bilibili: () => bili});
+      final services = await testServices(now: () => now);
+      addTearDown(services.close);
+      await services.store.secrets.setCookie(SiteIds.bilibili, 'SESSDATA=ok');
+      await services.store.settings.set(Settings.refreshFavoriteOnStart, false);
+
+      final controller = FavoriteController(
+        store: services.store,
+        refresher: FollowRefresher(sites: sites, now: () => now),
+        accountSync: AccountFollowSyncService(store: services.store, sites: sites),
+        now: () => now,
+      )..start();
+      addTearDown(controller.dispose);
+      await controller.firstCheck;
+
+      final first = controller.refreshVisible(platform: allPlatforms);
+      final second = controller.refreshVisible(platform: SiteIds.bilibili);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(controller.refreshing, isTrue);
+      expect(bili.accountFollowCalls, 1);
+      gate.complete();
+      await Future.wait([first, second]);
+      expect(bili.accountFollowCalls, 1);
     });
   });
 }

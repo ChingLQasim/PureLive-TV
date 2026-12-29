@@ -17,6 +17,7 @@ import 'package:meta/meta.dart';
 const _site = 'huya';
 const _web = 'https://www.huya.com';
 const _wupHost = 'wup.huya.com';
+const _wupCdnHost = 'cdnws.api.huya.com';
 
 /// One token exchange as a whole (3.x: 6 s per phase, 8 s overall;
 /// REG-HUYA-022).
@@ -89,6 +90,7 @@ final class HuyaSite extends LiveSite
     with LiveSiteLinks
     implements
         LiveSiteRoomRefresher,
+        LiveSiteAccountFollows,
         LiveSiteRecordRoomResolver,
         LivePlayUrlResolver,
         LivePlayUrlCursorResolver,
@@ -351,6 +353,54 @@ final class HuyaSite extends LiveSite
   /// Follow-card refresh: metadata only.
   @override
   Future<LiveRoom> getRoomDetailForRefresh({required String roomId}) async => (await _profile(roomId)).room;
+
+  @override
+  Future<List<LiveRoom>> getAccountFollows() async {
+    final cookie = _login();
+    final uid = HuyaApi.accountUidFromCookie(cookie);
+    if (cookie.isEmpty || !HuyaApi.hasAuthCookie(cookie) || uid == null) {
+      throw const NeedsLogin(_site, 'account follows require login');
+    }
+    final guid = HuyaApi.cookieField(cookie, 'guid') ?? _guid;
+    final compactCookie = cookie.replaceAll(RegExp(r'\s+'), '');
+    final userId = HuyaUserId(uid: uid, guid: guid, huyaUa: HuyaApi.webTarsUserAgent, cookie: compactCookie);
+    final baseInfo = HuyaApi.connectBaseInfo(uid: uid, guid: guid, huyaUa: HuyaApi.webTarsUserAgent, cookie: cookie);
+    const maxPages = 50;
+    final seen = <String>{};
+    final collected = <LiveRoom>[];
+    for (var page = 0; page < maxPages; page++) {
+      final response = await _send(
+        LiveRequest(
+          site: _site,
+          url: Uri.https(_wupCdnHost, '/', {'baseinfo': baseInfo, 'timestamp': '${_now().millisecondsSinceEpoch}'}),
+          method: 'POST',
+          headers: {
+            'user-agent': HuyaApi.userAgent,
+            'origin': _web,
+            'referer': '$_web/myfollow',
+            'cookie': cookie,
+            'content-type': 'application/x-wup',
+          },
+          body: HuyaApi.accountFollowsRequest(userId: userId, pageIndex: page, requestId: page + 1),
+        ),
+      );
+      final parsed = HuyaApi.accountFollowsResponse(response.bytes, status: response.status);
+      var addedOnPage = 0;
+      for (final room in parsed.rooms) {
+        if (seen.add(room.identityKey)) {
+          collected.add(room);
+          addedOnPage++;
+        }
+      }
+      if (parsed.rawCount == 0 ||
+          addedOnPage == 0 ||
+          (parsed.pageSize > 0 && parsed.total > 0 && (page + 1) * parsed.pageSize >= parsed.total) ||
+          (parsed.total > 0 && collected.length >= parsed.total)) {
+        break;
+      }
+    }
+    return collected;
+  }
 
   /// The same detail as room entry (the recorder also records danmaku);
   /// failures are thrown, offline or replay only when the platform says so

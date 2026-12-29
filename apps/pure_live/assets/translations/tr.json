@@ -837,7 +837,7 @@
     "follow_sync_auto_done": "{name} takipleri eşitlendi: +{added}",
     "follow_sync_done": "Hesap takipleri eşitlendi: +{added} ({total} alındı)",
     "follow_sync_failed": "Takip eşitleme başarısız; oturum durumunu kontrol edin",
-    "follow_sync_no_account": "Eşitlemeden önce Douyu veya Bilibili oturumu açın",
+    "follow_sync_no_account": "Eşitlemeden önce bir platform hesabıyla oturum açın",
     "follow_sync_platform": "Hesap takiplerini eşitle",
     "follow_sync_up_to_date": "Hesap takipleri güncel ({total} kontrol edildi)",
     "followed": "Takip ediliyor",

@@ -229,6 +229,66 @@ abstract final class DouyinApi {
     return rooms;
   }
 
+  /// `webcast/web/feed/follow/` and `webcast/feed/follow_top/`: currently
+  /// streaming followed rooms. Priority goes to permanent `web_rid` over
+  /// per-broadcast `room_id`. `20003`/`2483` throws `NeedsLogin`.
+  static ({List<LiveRoom> rooms, String? followSessionId, bool hasMore, int rawCount}) accountFollows(
+    String body, {
+    int status = 200,
+    Map<String, List<String>> headers = const {},
+  }) {
+    final root = _checked(body, status, headers, 'account follows');
+    final dataMap = _map(root['data']);
+    var rawList = root['data'];
+    if (rawList is Map) rawList = rawList['data'];
+    if (rawList is! List) throw const ApiChanged(_site, 'account follows: data list missing');
+    final extra = _map(root['extra']) ?? dataMap;
+    final rawSession = extra?['follow_session_id'];
+    final sessionText = rawSession == null ? '' : '$rawSession'.trim();
+    final followSessionId = sessionText.isEmpty || sessionText == '0' ? null : sessionText;
+    final rawHasMore = extra?['has_more'];
+    final hasMore = rawHasMore == true || jsonInt(rawHasMore) == 1;
+    final seen = <String>{};
+    final rooms = <LiveRoom>[];
+    for (final raw in rawList) {
+      final envelope = _map(raw);
+      if (envelope == null) continue;
+      final room = [
+        _map(envelope['data']),
+        _map(envelope['room']),
+        envelope,
+      ].firstWhere((candidate) => candidate != null && _looksLikeRoom(candidate), orElse: () => null);
+      if (room == null) continue;
+      final owner = _map(room['owner']) ?? _map(envelope['owner']) ?? const {};
+      final id = _firstId([envelope['web_rid'], owner['web_rid'], room['web_rid'], room['id_str'], room['id']]);
+      if (id == null || !seen.add(id)) continue;
+      final audience = _audience(room);
+      final liveStatus = jsonInt(room['status']) == 4 ? LiveStatus.offline : LiveStatus.live;
+      final areaRef = roomArea(room);
+      rooms.add(
+        LiveRoom(
+          roomId: id,
+          platform: _site,
+          userId: _firstText([owner['id_str'], owner['id']]),
+          title: _firstText([room['title'], envelope['title'], owner['nickname']]) ?? '',
+          nick: _firstText([owner['nickname'], envelope['nickname']]) ?? '',
+          cover: _firstImage([room['cover'], envelope['cover']]),
+          avatar: _firstImage([owner['avatar_thumb'], owner['avatar_large'], envelope['avatar_thumb']]),
+          area: _feedArea(envelope, room) ?? '',
+          areaId: areaRef?.areaId,
+          areaReference: areaRef,
+          watching: audience.watching,
+          totalViewers: audience.total,
+          onlineViewers: audience.online,
+          audienceMetricType: audience.metric,
+          liveStatus: liveStatus,
+          link: '$_origin/$id',
+        ),
+      );
+    }
+    return (rooms: rooms, followSessionId: followSessionId, hasMore: hasMore, rawCount: rawList.length);
+  }
+
   static LiveRoom _listRoom(
     String id, {
     required Map<String, dynamic> room,

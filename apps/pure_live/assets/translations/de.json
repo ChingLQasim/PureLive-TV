@@ -837,7 +837,7 @@
     "follow_sync_auto_done": "{name}-Abos synchronisiert: +{added}",
     "follow_sync_done": "Konto-Abos synchronisiert: +{added} ({total} abgerufen)",
     "follow_sync_failed": "Synchronisierung fehlgeschlagen; bitte Anmeldestatus prüfen",
-    "follow_sync_no_account": "Bitte zuerst bei Douyu oder Bilibili anmelden",
+    "follow_sync_no_account": "Bitte zuerst bei einem Plattformkonto anmelden",
     "follow_sync_platform": "Konto-Abos synchronisieren",
     "follow_sync_up_to_date": "Konto-Abos sind aktuell ({total} geprüft)",
     "followed": "Gefolgt",

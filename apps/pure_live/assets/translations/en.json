@@ -837,7 +837,7 @@
     "follow_sync_auto_done": "Synced {name} follows: +{added}",
     "follow_sync_done": "Synced account follows: +{added} ({total} fetched)",
     "follow_sync_failed": "Failed to sync account follows; check your sign-in status",
-    "follow_sync_no_account": "Sign in to Douyu or Bilibili before syncing follows",
+    "follow_sync_no_account": "Sign in to a platform account before syncing follows",
     "follow_sync_platform": "Sync account follows",
     "follow_sync_up_to_date": "Account follows are up to date ({total} checked)",
     "followed": "Followed",

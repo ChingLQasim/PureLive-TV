@@ -837,7 +837,7 @@
     "follow_sync_auto_done": "{name}のフォローを同期しました：+{added} 件",
     "follow_sync_done": "アカウントのフォローを同期しました：+{added} 件（取得 {total} 件）",
     "follow_sync_failed": "フォローの同期に失敗しました。ログイン状態を確認してください",
-    "follow_sync_no_account": "同期する前に Douyu または Bilibili にログインしてください",
+    "follow_sync_no_account": "同期する前にプラットフォームのアカウントにログインしてください",
     "follow_sync_platform": "フォローを同期",
     "follow_sync_up_to_date": "フォローは最新です（{total} 件確認）",
     "followed": "フォロー中",

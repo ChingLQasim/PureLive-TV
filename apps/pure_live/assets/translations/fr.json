@@ -837,7 +837,7 @@
     "follow_sync_auto_done": "Abonnements {name} synchronisés : +{added}",
     "follow_sync_done": "Abonnements synchronisés : +{added} ({total} récupérés)",
     "follow_sync_failed": "Échec de la synchronisation ; vérifiez votre connexion",
-    "follow_sync_no_account": "Connectez-vous à Douyu ou Bilibili avant de synchroniser",
+    "follow_sync_no_account": "Connectez-vous à un compte de plateforme avant de synchroniser",
     "follow_sync_platform": "Synchroniser les abonnements",
     "follow_sync_up_to_date": "Les abonnements sont à jour ({total} vérifiés)",
     "followed": "Suivi",

@@ -837,7 +837,7 @@
     "follow_sync_auto_done": "ซิงก์การติดตาม {name} แล้ว: +{added}",
     "follow_sync_done": "ซิงก์การติดตามบัญชีแล้ว: +{added} (ดึงมา {total})",
     "follow_sync_failed": "ซิงก์การติดตามไม่สำเร็จ โปรดตรวจสอบการเข้าสู่ระบบ",
-    "follow_sync_no_account": "โปรดเข้าสู่ระบบ Douyu หรือ Bilibili ก่อนซิงก์",
+    "follow_sync_no_account": "โปรดเข้าสู่ระบบบัญชีแพลตฟอร์มก่อนซิงก์",
     "follow_sync_platform": "ซิงก์การติดตามบัญชี",
     "follow_sync_up_to_date": "การติดตามเป็นปัจจุบันแล้ว (ตรวจสอบ {total})",
     "followed": "ติดตามแล้ว",

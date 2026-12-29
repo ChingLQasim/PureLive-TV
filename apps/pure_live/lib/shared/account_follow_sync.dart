@@ -41,10 +41,10 @@ final class AccountFollowSyncService {
   final SiteRegistry sites;
 
   /// Supported platform ids in sync order.
-  static const List<String> supportedPlatforms = [SiteIds.douyu, SiteIds.bilibili];
+  static const List<String> supportedPlatforms = [SiteIds.douyu, SiteIds.bilibili, SiteIds.huya, SiteIds.douyin];
 
   /// Whether [platform]'s adapter supports fetching account follows.
-  bool supports(String platform) => sites.of(platform) is LiveSiteAccountFollows;
+  bool supports(String platform) => sites.maybeOf(platform) is LiveSiteAccountFollows;
 
   /// Supported platforms that currently have a saved login cookie.
   List<String> signedInSupportedPlatforms() => [
@@ -54,8 +54,8 @@ final class AccountFollowSyncService {
 
   /// Fetches [platform]'s account follows and merges them into [FollowStore].
   Future<AccountFollowSyncOutcome> syncPlatform(String platform) async {
-    final site = sites.of(platform);
-    if (site is! LiveSiteAccountFollows) {
+    final site = sites.maybeOf(platform);
+    if (site == null || site is! LiveSiteAccountFollows) {
       return AccountFollowSyncOutcome(
         platform: platform,
         error: UnsupportedError('$platform does not support account follow sync'),

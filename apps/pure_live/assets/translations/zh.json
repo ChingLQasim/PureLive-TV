@@ -836,7 +836,7 @@
     "follow_sync_auto_done": "已同步{name}关注：新增 {added} 个",
     "follow_sync_done": "已同步平台关注：新增 {added} 个（共拉取 {total} 个）",
     "follow_sync_failed": "同步平台关注失败，请检查账号登录状态",
-    "follow_sync_no_account": "请先登录斗鱼或哔哩哔哩账号后再同步关注",
+    "follow_sync_no_account": "请先登录至少一个平台账号后再同步关注",
     "follow_sync_platform": "同步平台关注",
     "follow_sync_up_to_date": "平台关注已是最新（共检查 {total} 个）",
     "followed": "已关注",
