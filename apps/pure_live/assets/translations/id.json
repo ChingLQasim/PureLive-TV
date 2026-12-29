@@ -837,7 +837,7 @@
     "follow_sync_auto_done": "Ikutan {name} disinkronkan: +{added}",
     "follow_sync_done": "Ikutan akun disinkronkan: +{added} ({total} diambil)",
     "follow_sync_failed": "Gagal menyinkronkan ikutan; periksa status masuk Anda",
-    "follow_sync_no_account": "Masuk ke Douyu atau Bilibili sebelum menyinkronkan",
+    "follow_sync_no_account": "Masuk ke akun platform sebelum menyinkronkan",
     "follow_sync_platform": "Sinkronkan ikutan akun",
     "follow_sync_up_to_date": "Ikutan akun sudah terbaru ({total} diperiksa)",
     "followed": "Diikuti",

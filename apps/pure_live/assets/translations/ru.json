@@ -837,7 +837,7 @@
     "follow_sync_auto_done": "Подписки {name} синхронизированы: +{added}",
     "follow_sync_done": "Подписки синхронизированы: +{added} (получено {total})",
     "follow_sync_failed": "Не удалось синхронизировать подписки; проверьте вход",
-    "follow_sync_no_account": "Войдите в Douyu или Bilibili перед синхронизацией",
+    "follow_sync_no_account": "Войдите в аккаунт платформы перед синхронизацией",
     "follow_sync_platform": "Синхронизировать подписки",
     "follow_sync_up_to_date": "Подписки актуальны (проверено {total})",
     "followed": "Вы подписаны",

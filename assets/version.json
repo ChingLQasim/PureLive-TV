@@ -1,21 +1,21 @@
 {
-  "version": "0.2.2",
-  "build_number": 5,
-  "version_num": 2020005,
-  "version_desc": "修复切换/退回关注页未实时刷新开播状态，补充房间级 30 秒新鲜度去重、抖音状态刷新跳过 HEVC 网页请求、直播间详情快照回写与关注抽屉实时同步、热门/分区 3 分钟软刷新及断网恢复补刷",
+  "version": "0.3.0",
+  "build_number": 6,
+  "version_num": 3000006,
+  "version_desc": "支持哔哩哔哩/斗鱼/虎牙/抖音四平台账号关注拉取，关注页刷新自动联动同步新关注主播（含冷却节流与去重），并补齐 TV 空关注页刷新入口",
   "prerelease": false,
-  "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.2.2+5",
+  "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.3.0+6",
   "android_abis": [
     "arm64-v8a"
   ],
   "platforms": {
     "android": {
-      "version": "0.2.2",
-      "build_number": 5,
-      "version_num": 2020005,
-      "version_desc": "修复切换/退回关注页未实时刷新开播状态，补充房间级 30 秒新鲜度去重、抖音状态刷新跳过 HEVC 网页请求、直播间详情快照回写与关注抽屉实时同步、热门/分区 3 分钟软刷新及断网恢复补刷",
+      "version": "0.3.0",
+      "build_number": 6,
+      "version_num": 3000006,
+      "version_desc": "支持哔哩哔哩/斗鱼/虎牙/抖音四平台账号关注拉取，关注页刷新自动联动同步新关注主播（含冷却节流与去重），并补齐 TV 空关注页刷新入口",
       "prerelease": false,
-      "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.2.2+5",
+      "download_url": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.3.0+6",
       "android_abis": [
         "arm64-v8a"
       ]

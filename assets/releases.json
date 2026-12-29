@@ -1,5 +1,32 @@
 [
   {
+    "version": "0.3.0",
+    "build_number": 6,
+    "title": "PureLive TV v0.3.0+6",
+    "date": "2026-12-30",
+    "github": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.3.0+6",
+    "author": {
+      "name": "ChingLQasim",
+      "avatar": "https://github.com/ChingLQasim.png",
+      "profile": "https://github.com/ChingLQasim"
+    },
+    "changelog": "支持哔哩哔哩/斗鱼/虎牙/抖音四平台账号关注拉取，关注页刷新自动联动同步新关注主播（含冷却节流与去重），并补齐 TV 空关注页刷新入口",
+    "files": [
+      {
+        "name": "SHA256SUMS.txt",
+        "size": "0.00mb",
+        "downloads": 0,
+        "url": "https://github.com/ChingLQasim/PureLive-TV/releases/download/v0.3.0+6/SHA256SUMS.txt"
+      },
+      {
+        "name": "PureLive-0.3.0-6-android-arm64-v8a-release.apk",
+        "size": "0.00mb",
+        "downloads": 0,
+        "url": "https://github.com/ChingLQasim/PureLive-TV/releases/download/v0.3.0+6/PureLive-0.3.0-6-android-arm64-v8a-release.apk"
+      }
+    ]
+  },
+  {
     "version": "0.2.2",
     "build_number": 5,
     "title": "PureLive TV v0.2.2+5",

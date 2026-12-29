@@ -13,6 +13,7 @@ import 'package:pure_live/features/favorite/favorite_rules.dart';
 import 'package:pure_live/features/favorite/follow_refresher.dart';
 import 'package:pure_live/features/favorite/live_alert_watch.dart';
 import 'package:pure_live/features/favorite/live_alerts.dart';
+import 'package:pure_live/shared/account_follow_sync.dart';
 import 'package:pure_live/shared/navigation/home_menu.dart';
 
 /// Follows state kept for the app session.
@@ -23,6 +24,7 @@ final Provider<FavoriteController> favoriteControllerProvider = Provider((ref) {
     refresher: FollowRefresher(sites: services.sites),
     followsReady: services.followsReady,
     networkChanges: ref.watch(networkChangesProvider),
+    accountSync: ref.watch(accountFollowSyncProvider),
   );
   ref.onDispose(controller.dispose);
   return controller..start();
@@ -60,6 +62,10 @@ final class FavoriteController extends ChangeNotifier {
     this.liveAlertCheckInterval = LiveAlerts.checkInterval,
     this.liveAlertBackground,
     this._networkChanges,
+    this.accountSync,
+    this.accountSyncInterval = const Duration(minutes: 3),
+    this.manualAccountSyncCooldown = const Duration(seconds: 10),
+    this.accountSyncTimeout = const Duration(seconds: 10),
   }) : _followsReady = followsReady ?? Future<void>.value(),
        _now = now ?? DateTime.now,
        liveAlerts = postLiveAlert == null ? null : LiveAlerts(settings: store.settings, post: postLiveAlert, now: now);
@@ -72,6 +78,18 @@ final class FavoriteController extends ChangeNotifier {
 
   /// Runs the requests.
   final FollowRefresher refresher;
+
+  /// Optional platform account follow sync service invoked before refreshes.
+  final AccountFollowSyncService? accountSync;
+
+  /// Per-platform cooldown for soft/automatic account follow syncs.
+  final Duration accountSyncInterval;
+
+  /// Per-platform debounce window for manual account follow syncs.
+  final Duration manualAccountSyncCooldown;
+
+  /// Timeout per platform during automatic/linked account follow sync.
+  final Duration accountSyncTimeout;
 
   /// "开播提醒"; null where nothing can be posted.
   final LiveAlerts? liveAlerts;
@@ -89,6 +107,10 @@ final class FavoriteController extends ChangeNotifier {
   final Stream<NetworkKind>? _networkChanges;
   final List<StreamSubscription<Object?>> _subscriptions = [];
   final Map<String, DateTime> _lastVerifiedAt = {};
+  final Map<String, DateTime> _lastAccountSyncAt = {};
+  final Map<String, Future<AccountFollowSyncOutcome>> _inFlightAccountSync = {};
+  int _accountSyncDepth = 0;
+  bool _passRefreshing = false;
   bool _wasOffline = false;
   Timer? _autoRefresh;
   bool _disposed = false;
@@ -135,8 +157,8 @@ final class FavoriteController extends ChangeNotifier {
   /// (3.x `isVerifyingFavorites`).
   bool verifying = false;
 
-  /// A refresh is running.
-  bool refreshing = false;
+  /// A refresh or linked account follow sync is running.
+  bool get refreshing => _passRefreshing || _accountSyncDepth > 0;
 
   /// Progress of a visible refresh (0..1); null when none is shown.
   final ValueNotifier<double?> progress = ValueNotifier(null);
@@ -510,6 +532,68 @@ final class FavoriteController extends ChangeNotifier {
     return at == null || _now().difference(at) >= staleAfter;
   }
 
+  Future<bool> _syncAccountFollows({
+    required bool manual,
+    String? platform,
+    bool Function()? cancelled,
+  }) async {
+    final sync = accountSync;
+    if (sync == null || _disposed || (cancelled?.call() ?? false)) return false;
+    final signedIn = sync.signedInSupportedPlatforms();
+    final filtered = platform == null || platform == allPlatforms
+        ? signedIn
+        : [
+            for (final id in signedIn)
+              if (id == platform) id,
+          ];
+    final window = manual ? manualAccountSyncCooldown : accountSyncInterval;
+    final now = _now();
+    final targets = [
+      for (final id in filtered)
+        if (window <= Duration.zero ||
+            _lastAccountSyncAt[id] == null ||
+            now.difference(_lastAccountSyncAt[id]!) >= window)
+          id,
+    ];
+    if (targets.isEmpty) return false;
+    _accountSyncDepth++;
+    _notify();
+    try {
+      final outcomes = await Future.wait([
+        for (final id in targets) _syncOneAccountPlatform(sync, id),
+      ]);
+      if (_disposed || (cancelled?.call() ?? false)) return false;
+      return outcomes.any((outcome) => outcome != null && outcome.error == null && outcome.added > 0);
+    } finally {
+      _accountSyncDepth--;
+      _notify();
+    }
+  }
+
+  Future<AccountFollowSyncOutcome?> _syncOneAccountPlatform(AccountFollowSyncService sync, String platform) {
+    final existing = _inFlightAccountSync[platform];
+    if (existing != null) return existing.then<AccountFollowSyncOutcome?>((value) => value);
+    late final Future<AccountFollowSyncOutcome> task;
+    task = () async {
+      try {
+        return await sync.syncPlatform(platform).timeout(accountSyncTimeout);
+      } on TimeoutException catch (error, stack) {
+        log('Account follow sync timed out for $platform', name: 'FavoritePage', error: error, stackTrace: stack);
+        return AccountFollowSyncOutcome(platform: platform, error: error);
+      } on Object catch (error, stack) {
+        log('Account follow sync failed for $platform', name: 'FavoritePage', error: error, stackTrace: stack);
+        return AccountFollowSyncOutcome(platform: platform, error: error);
+      } finally {
+        if (!_disposed) _lastAccountSyncAt[platform] = _now();
+        if (identical(_inFlightAccountSync[platform], task)) {
+          final _ = _inFlightAccountSync.remove(platform);
+        }
+      }
+    }();
+    _inFlightAccountSync[platform] = task;
+    return task.then<AccountFollowSyncOutcome?>((value) => value);
+  }
+
   /// Refreshes follows that have not been verified within [staleAfter],
   /// covering all states (including offline) while respecting failure cooldown.
   Future<void> refreshIfStale({
@@ -519,11 +603,15 @@ final class FavoriteController extends ChangeNotifier {
     bool visible = true,
     bool ignoreReselectSetting = false,
   }) async {
-    if (_disposed || !loaded || rooms.isEmpty) return;
+    if (_disposed || !loaded) return;
     if (!ignoreReselectSetting && !store.settings.get(Settings.refreshFavoriteOnReselect)) return;
+    final added = await _syncAccountFollows(platform: platform, manual: false);
+    if (_disposed) return;
+    final source = added ? await store.follows.all() : rooms;
+    if (source.isEmpty) return;
     final known = {for (final tag in tags) tag.id};
     final candidates = [
-      for (final room in rooms)
+      for (final room in source)
         if ((platform == null || onPlatform(room, platform)) &&
             (tagId == null || matchesRoomTag(room, tagId, assignments, knownTags: known)))
           room,
@@ -536,7 +624,7 @@ final class FavoriteController extends ChangeNotifier {
     final coversAll =
         (platform == null || platform == allPlatforms) &&
         (tagId == null || tagId == allTags) &&
-        staleTargets.length == rooms.length;
+        staleTargets.length == source.length;
     await _enqueue(staleTargets, full: coversAll, visible: visible, bypassCooldown: false, alert: false);
   }
 
@@ -545,9 +633,12 @@ final class FavoriteController extends ChangeNotifier {
   Future<void> refreshVisible({String? platform, String? tagId}) async {
     final shownPlatform = platform ?? this.platform;
     final shownTag = tagId ?? this.tagId;
+    final added = await _syncAccountFollows(platform: shownPlatform, manual: true);
+    if (_disposed) return;
+    final source = added ? await store.follows.all() : rooms;
     final known = {for (final tag in tags) tag.id};
     final targets = [
-      for (final room in rooms)
+      for (final room in source)
         if (onPlatform(room, shownPlatform) && matchesRoomTag(room, shownTag, assignments, knownTags: known)) room,
     ];
     await _enqueue(targets, full: false, visible: true, bypassCooldown: true, alert: false);
@@ -598,8 +689,11 @@ final class FavoriteController extends ChangeNotifier {
     bool Function()? cancelled,
     Future<void>? whenCancelled,
   }) async {
+    final added = await _syncAccountFollows(manual: visible && bypassCooldown, cancelled: cancelled);
+    if (_disposed || (cancelled?.call() ?? false)) return;
+    final source = added ? await store.follows.all() : rooms;
     await _enqueue(
-      rooms,
+      source,
       full: true,
       visible: visible,
       bypassCooldown: bypassCooldown,
@@ -636,9 +730,11 @@ final class FavoriteController extends ChangeNotifier {
         if (_watchesLive) await _enqueue(const [], full: false, visible: false, bypassCooldown: false, alert: false);
         return;
       }
-      // Read again only when the identity migration had follows to move;
-      // otherwise the watched list is current.
-      final all = first.any(LegacyRules.needsIdentityMigration) ? await store.follows.all() : rooms;
+      final added = await _syncAccountFollows(manual: false);
+      if (_disposed) return;
+      // Read again when the identity migration moved follows or account sync
+      // inserted new rooms; otherwise the watched list is current.
+      final all = added || first.any(LegacyRules.needsIdentityMigration) ? await store.follows.all() : rooms;
       if (_disposed) return;
       await _enqueue(all, full: true, visible: true, bypassCooldown: true, alert: false);
     } on Object catch (error, stack) {
@@ -760,7 +856,7 @@ final class FavoriteController extends ChangeNotifier {
     required bool Function() cancelled,
     bool Function(String identity)? admit,
   }) async {
-    refreshing = true;
+    _passRefreshing = true;
     if (visible) progress.value = 0;
     _notify();
     FollowRefreshResult? result;
@@ -810,7 +906,7 @@ final class FavoriteController extends ChangeNotifier {
         failedKeys: result?.failedKeys ?? const {},
       );
     } finally {
-      refreshing = false;
+      _passRefreshing = false;
       if (!_disposed) progress.value = null;
       _notify();
     }

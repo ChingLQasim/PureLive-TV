@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_net/live_net.dart';
+import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/network.dart';
@@ -15,9 +16,11 @@ import 'package:pure_live/features/favorite/follow_refresher.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_observer.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/account_follow_sync.dart';
 import 'package:pure_live/shared/rooms/room_feed.dart';
 import 'package:pure_live/tv/home/tv_home_page.dart';
 import 'package:pure_live/tv/pages/tv_area_rooms_page.dart';
+import 'package:pure_live/tv/pages/tv_favorites_pane.dart';
 import 'package:pure_live/tv/pages/tv_popular_pane.dart';
 import 'package:pure_live/tv/room/tv_live_play_page.dart';
 import 'package:pure_live/tv/tv_navigation.dart';
@@ -28,7 +31,7 @@ import 'package:pure_live/tv/widgets/tv_room_card.dart';
 import '../features/live_play/live_play_support.dart';
 import '../support.dart';
 
-final class _Site extends LiveSite {
+final class _Site extends LiveSite implements LiveSiteAccountFollows {
   new(this.rooms);
 
   @override
@@ -39,8 +42,16 @@ final class _Site extends LiveSite {
 
   final Map<String, LiveRoom> rooms;
   final List<String> requested = [];
+  List<LiveRoom> accountFollows = const [];
+  int accountFollowCalls = 0;
   int areaCalls = 0;
   List<LiveRoom> areaRooms = const [];
+
+  @override
+  Future<List<LiveRoom>> getAccountFollows() async {
+    accountFollowCalls++;
+    return accountFollows;
+  }
 
   @override
   Future<LiveRoom> getRoomDetail({required String roomId}) async {
@@ -371,6 +382,63 @@ void main() {
     await tester.pumpAndSettle();
     expect(attempt, 2);
     expect(find.text('已恢复77'), findsOneWidget);
+  });
+
+  testWidgets('TvFavoritesPane empty state offers Refresh that syncs account follows', (tester) async {
+    tester.view
+      ..physicalSize = const Size(1280, 720)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final site = _Site({'88': _room('88', status: LiveStatus.live, title: '同步主播')})
+      ..accountFollows = [_room('88', status: LiveStatus.live, title: '同步主播')];
+    final sites = SiteRegistry({SiteIds.bilibili: () => site});
+    late FavoriteController controller;
+    final services = (await tester.runAsync(() async {
+      final s = await testServices();
+      await s.store.secrets.setCookie(SiteIds.bilibili, 'SESSDATA=ok');
+      await s.store.settings.set(Settings.refreshFavoriteOnStart, false);
+      controller = FavoriteController(
+        store: s.store,
+        refresher: FollowRefresher(sites: sites),
+        accountSync: AccountFollowSyncService(store: s.store, sites: sites),
+      )..start();
+      await controller.firstCheck;
+      return s;
+    }))!;
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 5));
+      await tester.runAsync(services.close);
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appServicesProvider.overrideWithValue(services),
+          sitesProvider.overrideWithValue(sites),
+          favoriteControllerProvider.overrideWith((ref) {
+            ref.onDispose(controller.dispose);
+            return controller;
+          }),
+        ],
+        child: _shell(const Scaffold(body: TvFavoritesPane())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final refreshButton = find.byKey(const ValueKey('tv-status-action-0'));
+    expect(refreshButton, findsOneWidget);
+    expect(find.text('刷新'), findsOneWidget);
+    await tester.tap(refreshButton);
+    for (var i = 0; i < 20 && (controller.refreshing || find.text('同步主播88').evaluate().isEmpty); i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    }
+    await tester.pump();
+    expect(site.accountFollowCalls, 1);
+    expect(site.requested, ['88']);
+    expect(find.text('同步主播88'), findsOneWidget);
   });
 }
 

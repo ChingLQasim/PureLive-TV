@@ -837,7 +837,7 @@
     "follow_sync_auto_done": "Seguidos de {name} sincronizados: +{added}",
     "follow_sync_done": "Seguidos sincronizados: +{added} ({total} obtidos)",
     "follow_sync_failed": "Falha ao sincronizar seguidos; verifique seu login",
-    "follow_sync_no_account": "Entre no Douyu ou Bilibili antes de sincronizar",
+    "follow_sync_no_account": "Entre em uma conta de plataforma antes de sincronizar",
     "follow_sync_platform": "Sincronizar seguidos",
     "follow_sync_up_to_date": "Os seguidos estão atualizados ({total} verificados)",
     "followed": "Seguindo",

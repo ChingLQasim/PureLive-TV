@@ -1057,6 +1057,59 @@ abstract final class HuyaApi {
     return uid != null && uid > 0 ? uid : null;
   }
 
+  /// Extracts an exact cookie field value (case-insensitive name) after
+  /// stripping control characters; returns null when absent or empty.
+  static String? cookieField(String? cookie, String name) {
+    if (cookie == null || cookie.isEmpty) return null;
+    final target = name.toLowerCase();
+    for (final raw in cookie.split(';')) {
+      final clean = raw.replaceAll(RegExp(r'[\u0000-\u001F\u007F]'), '').trim();
+      final eq = clean.indexOf('=');
+      if (eq <= 0) continue;
+      if (clean.substring(0, eq).trim().toLowerCase() != target) continue;
+      final value = clean.substring(eq + 1).trim();
+      return value.isEmpty ? null : value;
+    }
+    return null;
+  }
+
+  /// The account uid for authenticated web WUP calls: prefers exact `udb_uid`
+  /// (> 0) and falls back to [viewerUidFromCookie] (`yyuid`).
+  static int? accountUidFromCookie(String? cookie) {
+    final udb = int.tryParse(cookieField(cookie, 'udb_uid') ?? '');
+    if (udb != null && udb > 0) return udb;
+    return viewerUidFromCookie(cookie);
+  }
+
+  /// Encodes `WSConnectParaInfo` as base64 for the `cdnws.api.huya.com`
+  /// `baseinfo` query parameter.
+  static String connectBaseInfo({
+    required int uid,
+    required String guid,
+    required String huyaUa,
+    required String cookie,
+    String appSrc = 'HUYA&ZH&2052',
+  }) {
+    final writer = TarsWriter()
+      ..writeInt(0, uid)
+      ..writeString(1, guid)
+      ..writeString(2, huyaUa)
+      ..writeString(3, appSrc)
+      ..writeString(4, '')
+      ..writeString(5, '')
+      ..writeInt(6, 0)
+      ..writeString(7, '')
+      ..writeString(8, cookie)
+      ..writeString(9, '')
+      ..writeMap<String, String>(
+        10,
+        const {},
+        key: (w, k) => w.writeString(0, k),
+        value: (w, v) => w.writeString(1, v),
+      );
+    return base64.encode(writer.toBytes());
+  }
+
   /// A local temporary viewer uid for when anonymous login fails:
   /// 1400000000000 plus a uniform value below 10^11, composed from two
   /// ranges `Random.nextInt` supports (3.x asked for one range above 2^32
@@ -1383,6 +1436,100 @@ abstract final class HuyaApi {
       );
     }
     return messages;
+  }
+
+  /// `huyauserui.getUserSubscribeToInfoList` request (`GetUserSubscribeToInfoListReq`:
+  /// tag 0 `tId`, tag 1 `iPageIndex`).
+  static Uint8List accountFollowsRequest({required HuyaUserId userId, int pageIndex = 0, int requestId = 1}) =>
+      WupPacket(
+        servant: 'huyauserui',
+        function: 'getUserSubscribeToInfoList',
+        requestId: requestId,
+        params: {
+          'tReq': WupPacket.structParam(
+            (writer) => writer
+              ..writeStruct(0, userId.writeTo)
+              ..writeInt(1, pageIndex),
+          ),
+        },
+      ).encode();
+
+  /// Parses `huyauserui.getUserSubscribeToInfoList` (`GetUserSubscribeToInfoListRsp`:
+  /// tag 0 `sMessage`, tag 1 `vItems`, tag 2 `iTotal`, tag 3 `iPageSize`,
+  /// tag 4 `iPageIndex`). Entries with `iRoomId <= 0` (video accounts) are
+  /// skipped while still counted in `rawCount`.
+  static ({List<LiveRoom> rooms, int total, int pageSize, int pageIndex, int rawCount}) accountFollowsResponse(
+    List<int> bytes, {
+    int status = 200,
+  }) {
+    final packet = _wup(bytes, status: status, what: 'getUserSubscribeToInfoList');
+    final rsp = _decoded(() => packet.struct('tRsp') ?? packet.struct('tResp'), 'getUserSubscribeToInfoList');
+    final message = rsp?.string(0)?.trim() ?? '';
+    final code = packet.code;
+    if (code == 905) {
+      throw const NeedsLogin(_site, 'getUserSubscribeToInfoList: invalid user identity (905)');
+    }
+    if (code == -101) {
+      throw const RateLimited(_site, detail: 'getUserSubscribeToInfoList: rate limited (-101)');
+    }
+    if (code != 0) {
+      final lower = message.toLowerCase();
+      if (message.contains('登录') ||
+          lower.contains('login') ||
+          lower.contains('token') ||
+          message.contains('过期') ||
+          lower.contains('uid')) {
+        throw NeedsLogin(_site, 'getUserSubscribeToInfoList: code $code $message'.trim());
+      }
+      throw ApiChanged(_site, 'getUserSubscribeToInfoList: code $code $message'.trim());
+    }
+    if (rsp == null) throw const ApiChanged(_site, 'getUserSubscribeToInfoList: missing tRsp');
+    final rawItems = rsp.list(1);
+    final total = rsp.integer(2) ?? 0;
+    final pageSize = rsp.integer(3) ?? 0;
+    final pageIndex = rsp.integer(4) ?? 0;
+    final rooms = <LiveRoom>[];
+    for (final raw in rawItems) {
+      if (raw is! TarsStruct) continue;
+      final roomIdInt = raw.integer(5) ?? 0;
+      if (roomIdInt <= 0) continue;
+      final roomId = '$roomIdInt';
+      final uid = raw.integer(0) ?? 0;
+      final statusCode = raw.integer(9);
+      final liveStatus = switch (statusCode) {
+        1 => LiveStatus.live,
+        2 => LiveStatus.replay,
+        0 => LiveStatus.offline,
+        _ => LiveStatus.unknown,
+      };
+      final live = liveStatus == LiveStatus.live;
+      final gameId = raw.integer(10) ?? 0;
+      final attendeeCount = raw.integer(14);
+      final popularity = live && attendeeCount != null && attendeeCount >= 0 ? '$attendeeCount' : '';
+      final startTime = raw.integer(15);
+      rooms.add(
+        LiveRoom(
+          roomId: roomId,
+          platform: _site,
+          userId: uid > 0 ? '$uid' : null,
+          nick: (raw.string(2) ?? '').trim(),
+          avatar: normalizeImageUrl(raw.string(4)),
+          cover: _thumbnail(raw.string(13)),
+          area: (raw.string(11) ?? '').trim(),
+          areaId: gameId > 0 ? '$gameId' : null,
+          title: (raw.string(12) ?? '').trim(),
+          watching: popularity.isEmpty ? '0' : popularity,
+          popularity: popularity,
+          audienceMetricType: AudienceMetricType.popularity,
+          liveStatus: liveStatus,
+          startedAt: live && startTime != null && startTime > 0 && startTime < 4102444800
+              ? DateTime.fromMillisecondsSinceEpoch(startTime * 1000, isUtc: true)
+              : null,
+          link: '$_web/$roomId',
+        ),
+      );
+    }
+    return (rooms: rooms, total: total, pageSize: pageSize, pageIndex: pageIndex, rawCount: rawItems.length);
   }
 
   static WupPacket _wup(List<int> bytes, {required int status, required String what}) {

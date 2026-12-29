@@ -328,6 +328,7 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
             title: i18n('empty_favorite_title'),
             subtitle: i18n('tv_empty_follows_hint'),
             actions: [
+              TvStatusAction(icon: AppIcons.refresh, label: i18n('tv_refresh'), onTap: refresh),
               TvStatusAction(
                 icon: TvIcons.menuSearch,
                 label: i18n('search_live'),
