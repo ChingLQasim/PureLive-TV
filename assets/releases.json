@@ -1,5 +1,34 @@
 [
   {
+    "version": "0.3.0",
+    "build_number": 6,
+    "title": "PureLive TV v0.3.0+6",
+    "date": "2026-12-29",
+    "github": "https://github.com/ChingLQasim/PureLive-TV/releases/tag/v0.3.0+6",
+    "author": {
+      "name": "ChingLQasim",
+      "avatar": "https://github.com/ChingLQasim.png",
+      "profile": "https://github.com/ChingLQasim"
+    },
+    "changelog": "## What's Changed\n* docs(release): 更新中英文 README 并默认发布正式 Release by @ChingLQasim in https://github.com/ChingLQasim/PureLive-TV/pull/6\n* feat(favorite): 支持四平台账号关注拉取并与刷新联动同步 (v0.3.0+6) by @ChingLQasim in https://github.com/ChingLQasim/PureLive-TV/pull/7\n\n\n**Full Changelog**: https://github.com/ChingLQasim/PureLive-TV/compare/v0.2.2+5...v0.3.0+6",
+    "files": [
+      {
+        "name": "SHA256SUMS.txt",
+        "size": "0.00mb",
+        "downloads": 0,
+        "url": "https://github.com/ChingLQasim/PureLive-TV/releases/download/v0.3.0+6/SHA256SUMS.txt"
+      },
+      {
+        "name": "PureLive-0.3.0-6-android-arm64-v8a-release.apk",
+        "size": "56.39mb",
+        "downloads": 0,
+        "url": "https://github.com/ChingLQasim/PureLive-TV/releases/download/v0.3.0+6/PureLive-0.3.0-6-android-arm64-v8a-release.apk",
+        "size_bytes": 59130858,
+        "sha256": "04cbbf8f9d2072c28530cbbf32731e17d2bf22f3eaf0cc8e8b84cbaed2a1c0b6"
+      }
+    ]
+  },
+  {
     "version": "0.2.2",
     "build_number": 5,
     "title": "PureLive TV v0.2.2+5",
