@@ -158,14 +158,12 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
     _autoRefresh(false);
   }
 
-  void _closeDrawer({bool restoreFocus = true}) {
+  void _closeDrawer() {
     if (!_drawerOpen) return;
     setState(() => _drawerOpen = false);
-    if (restoreFocus) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_drawerOpen) tvFocusFirst(_actionsFocus);
-      });
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_drawerOpen) tvFocusFirst(_actionsFocus);
+    });
   }
 
   /// Back leaves the content or tag row first. The header and side menu
@@ -306,7 +304,7 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
 
         void refresh() {
           if (controller.rooms.isEmpty) {
-            unawaited(controller.refreshVisible(platform: _platform, tagId: _tag));
+            unawaited(controller.refreshVisible(platform: allPlatforms, tagId: allTags));
           } else if (_viewId != null) {
             if (!viewAvailable || view == null) return;
             if (paged && _currentPage.isNotEmpty) {
@@ -485,7 +483,7 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
                       icon: AppIcons.filter,
                       label: i18n('tv_favorites_filter_drawer'),
                       selected: _drawerOpen,
-                      onTap: () => setState(() => _drawerOpen = !_drawerOpen),
+                      onTap: () => _drawerOpen ? _closeDrawer() : setState(() => _drawerOpen = true),
                     ),
                   ),
                 ),
@@ -670,11 +668,8 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
                                 _viewId = id;
                                 _tag = allTags;
                                 _page = 1;
-                                _drawerOpen = false;
                               });
-                              WidgetsBinding.instance.addPostFrameCallback((_) {
-                                if (mounted && !_drawerOpen) tvFocusFirst(_actionsFocus);
-                              });
+                              _closeDrawer();
                               _autoRefresh(false);
                             },
                           ),

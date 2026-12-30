@@ -395,11 +395,10 @@ final class HuyaSite extends LiveSite
         }
       }
       if (parsed.rawCount == 0 ||
+          (parsed.rooms.isNotEmpty && addedOnPage == 0) ||
           (parsed.total > 0 &&
               ((parsed.pageSize > 0 && (page + 1) * parsed.pageSize >= parsed.total) || rawSeen >= parsed.total)) ||
-          (parsed.total <= 0 &&
-              ((parsed.pageSize > 0 && parsed.rawCount < parsed.pageSize) ||
-                  (parsed.rooms.isNotEmpty && addedOnPage == 0)))) {
+          (parsed.total <= 0 && parsed.pageSize > 0 && parsed.rawCount < parsed.pageSize)) {
         break;
       }
     }

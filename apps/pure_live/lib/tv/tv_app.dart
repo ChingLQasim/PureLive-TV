@@ -58,7 +58,8 @@ class _TvAppFrameState extends ConsumerState<TvAppFrame> {
   }
 
   Future<bool> _showLink(Uri uri) async {
-    if (uri.scheme.toLowerCase() == 'file') return false;
+    final scheme = uri.scheme.toLowerCase();
+    if ((scheme != 'http' && scheme != 'https') || uri.host.isEmpty) return false;
     final context = AppNavigator.navigatorContext;
     if (context == null || !context.mounted) return await _openExternal(uri);
     await showTvLink(context, title: uri.host, url: uri.toString());

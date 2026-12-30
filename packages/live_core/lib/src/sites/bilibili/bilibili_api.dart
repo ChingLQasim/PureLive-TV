@@ -358,6 +358,8 @@ abstract final class BilibiliApi {
     if (id == null) return null;
     final state = _status(item['live_status']);
     final live = state == LiveStatus.live;
+    final v2Id = jsonInt(item['area_v2_id']);
+    final areaId = jsonString(item['cate_id']) ?? (v2Id != null && v2Id > 0 ? '$v2Id' : null);
     final cover = _image(item['user_cover'], '@400w.jpg').ifEmpty(() => _image(item['cover'], '@400w.jpg'));
     final online = jsonString(item['online']) ?? '';
     return LiveRoom(
@@ -376,9 +378,9 @@ abstract final class BilibiliApi {
             )
           : cover,
       area: _highlighted(item['cate_name']),
-      areaId: jsonString(item['cate_id']),
+      areaId: areaId,
       areaReference: roomAreaReference(
-        areaId: item['cate_id'] ?? item['area_v2_id'],
+        areaId: areaId,
         parentAreaId: item['parent_area_id'] ?? item['area_v2_parent_id'],
         areaName: _highlighted(item['cate_name']),
         parentAreaName: item['parent_area_name'] ?? item['area_v2_parent_name'],
@@ -515,6 +517,8 @@ abstract final class BilibiliApi {
       if (item == null) continue;
       final id = _roomId(item['roomid'] ?? item['room_id']);
       if (id == null) continue;
+      final v2Id = jsonInt(item['area_v2_id']);
+      final areaId = jsonString(item['area_id']) ?? (v2Id != null && v2Id > 0 ? '$v2Id' : null);
       rooms.add(
         LiveRoom(
           roomId: id,
@@ -533,9 +537,9 @@ abstract final class BilibiliApi {
               jsonString(item['area_name']) ??
               jsonString(item['parent_area_name']) ??
               '',
-          areaId: jsonString(item['area_id']),
+          areaId: areaId,
           areaReference: roomAreaReference(
-            areaId: item['area_id'] ?? item['area_v2_id'],
+            areaId: areaId,
             parentAreaId: item['parent_area_id'] ?? item['area_v2_parent_id'] ?? item['parent_id'],
             areaName: jsonString(item['area_name_v2']) ?? jsonString(item['area_name']),
             parentAreaName: item['parent_area_name'] ?? item['area_v2_parent_name'] ?? item['parent_name'],

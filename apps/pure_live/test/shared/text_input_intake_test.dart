@@ -215,5 +215,13 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('clipboard-link-open')));
     await tester.pumpAndSettle();
     expect(await offered, isTrue);
+
+    final playlistPending = intake.submit('https://example.com/live.m3u8');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('text-input-actions')), findsOneWidget);
+    expect(find.byKey(const ValueKey('text-input-action-play')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('text-input-action-keyword')));
+    await tester.pumpAndSettle();
+    expect(await playlistPending, isFalse);
   });
 }

@@ -52,6 +52,7 @@ class BilibiliAccountsGroup extends StatelessWidget {
       key: const ValueKey('bilibili-accounts'),
       title: i18n('account_saved_accounts'),
       footer: i18n('account_saved_accounts_note', args: {'count': '${AccountRoster.limit}'}),
+      dividerIndent: 56,
       children: [
         for (final account in accounts) _row(context, account, current: isCurrent(account)),
         SettingsRow(

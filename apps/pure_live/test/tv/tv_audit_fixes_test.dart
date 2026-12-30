@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_danmaku/live_danmaku.dart';
 import 'package:live_player/live_player.dart';
@@ -26,14 +27,20 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/routes/tv_router.dart';
 import 'package:pure_live/shared/backup/backup_data.dart';
+import 'package:pure_live/shared/backup/backup_preview_dialog.dart';
+import 'package:pure_live/shared/backup/sync_parts.dart';
 import 'package:pure_live/shared/danmaku/danmaku_templates.dart';
+import 'package:pure_live/tv/pages/tv_favorites_pane.dart';
 import 'package:pure_live/tv/pages/tv_followed_areas_pane.dart';
 import 'package:pure_live/tv/room/tv_danmaku_drawer.dart';
 import 'package:pure_live/tv/room/tv_live_play_page.dart';
 import 'package:pure_live/tv/settings/tv_settings_section_page.dart';
 import 'package:pure_live/tv/settings/tv_settings_style.dart';
 import 'package:pure_live/tv/tv_app.dart';
+import 'package:pure_live/tv/widgets/tv_focus_region.dart';
+import 'package:pure_live/tv/widgets/tv_focusable.dart';
 
 import '../features/live_play/live_play_support.dart';
 import '../support.dart';
@@ -119,13 +126,74 @@ void main() {
       await tester.pump();
     });
 
-    test('2.2: RoomBackgroundPolicy gates mayAutoStart, suspends danmaku, and respects sleep timer', () async {
-      final store = await LiveStore.memory(cipher: FakeCipher());
-      addTearDown(store.close);
+    test(
+      '2.2: RoomBackgroundPolicy pauses active playback, respects sleep timer, and survives inactive start',
+      () async {
+        final store = await LiveStore.memory(cipher: FakeCipher());
+        addTearDown(store.close);
+        final room = liveRoom();
+        final engine = FakeEngine();
+        final session = fakeSession(engine);
+        addTearDown(session.dispose);
+        final danmaku = FakeDanmaku();
+        final controller = LiveRoomController(
+          room: room,
+          site: FakeSite(room),
+          session: session,
+          danmaku: danmaku,
+          danmakuSupported: true,
+          store: store,
+          minuteLength: const Duration(milliseconds: 50),
+        );
+        final policy = RoomBackgroundPolicy(controller: controller, settings: store.settings)..start();
+        addTearDown(() {
+          policy.dispose();
+          controller.dispose();
+        });
+
+        await controller.start();
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        expect(controller.stage, RoomStage.playing);
+        expect(session.state.status, PlaybackStatus.playing);
+        expect(danmaku.connects, hasLength(1));
+        expect(controller.mayAutoStart?.call(), isTrue);
+
+        // Case A: normal background pause + danmaku suspend -> foreground resume.
+        policy.didChangeAppLifecycleState(AppLifecycleState.paused);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(controller.mayAutoStart?.call(), isFalse);
+        expect(session.state.status, PlaybackStatus.paused);
+        expect(danmaku.closes, greaterThanOrEqualTo(1));
+
+        policy.didChangeAppLifecycleState(AppLifecycleState.resumed);
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        expect(controller.mayAutoStart?.call(), isTrue);
+        expect(session.state.status, PlaybackStatus.playing);
+        expect(danmaku.connects.length, greaterThanOrEqualTo(2));
+
+        // Case B: sleep timer expires while in background -> stays paused on resume.
+        policy.didChangeAppLifecycleState(AppLifecycleState.paused);
+        controller.setSleepTimer(enabled: true, minutes: 1);
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        expect(controller.sleepTimerFinished, isTrue);
+        policy.didChangeAppLifecycleState(AppLifecycleState.resumed);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(session.state.status, PlaybackStatus.paused);
+      },
+    );
+
+    testWidgets('2.2 / R4: RoomBackgroundPolicy started in inactive state still pauses when moved to background', (
+      tester,
+    ) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+
+      final store = await tester.runAsync(() => LiveStore.memory(cipher: FakeCipher()));
+      addTearDown(() => tester.runAsync(store!.close));
       final room = liveRoom();
       final engine = FakeEngine();
       final session = fakeSession(engine);
-      addTearDown(session.dispose);
+      addTearDown(() => tester.runAsync(session.dispose));
       final danmaku = FakeDanmaku();
       final controller = LiveRoomController(
         room: room,
@@ -133,7 +201,7 @@ void main() {
         session: session,
         danmaku: danmaku,
         danmakuSupported: true,
-        store: store,
+        store: store!,
       );
       final policy = RoomBackgroundPolicy(controller: controller, settings: store.settings)..start();
       addTearDown(() {
@@ -141,13 +209,17 @@ void main() {
         controller.dispose();
       });
 
-      expect(controller.mayAutoStart?.call(), isTrue);
+      await tester.runAsync(() async {
+        await controller.start();
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+      });
+      expect(session.state.status, PlaybackStatus.playing);
+      expect(danmaku.connects, hasLength(1));
+
       policy.didChangeAppLifecycleState(AppLifecycleState.paused);
-      expect(controller.mayAutoStart?.call(), isFalse);
-      controller.setSleepTimer(enabled: true, minutes: 1);
-      policy.didChangeAppLifecycleState(AppLifecycleState.resumed);
-      expect(controller.mayAutoStart?.call(), isTrue);
-      expect(session.state.status, isNot(PlaybackStatus.playing));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      expect(session.state.status, PlaybackStatus.paused);
+      expect(danmaku.closes, greaterThanOrEqualTo(1));
     });
 
     test('2.3: disabling enableDanmakuDisplay closes danmaku even when enablePipDanmaku stays true', () async {
@@ -309,26 +381,153 @@ void main() {
       expect(customNode.hasPrimaryFocus, isTrue);
       await tester.pumpWidget(const SizedBox.shrink());
     });
-  });
 
-  group('Batch 4: Settings, Backup, Update & TvAppFrame fixes', () {
-    testWidgets('4.3: TV settings sections hide the 8 dead mobile/legacy settings', (tester) async {
+    for (final direction in [TextDirection.ltr, TextDirection.rtl]) {
+      testWidgets(
+        '3.3 / R3: TvFocusRegion scrolls horizontally in ${direction.name} without scrolling outer vertical view',
+        (tester) async {
+          final vertical = ScrollController();
+          final horizontal = ScrollController();
+          addTearDown(() {
+            vertical.dispose();
+            horizontal.dispose();
+          });
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Directionality(
+                textDirection: direction,
+                child: Scaffold(
+                  body: SingleChildScrollView(
+                    controller: vertical,
+                    child: Column(
+                      children: [
+                        SizedBox(
+                          height: 80,
+                          width: 300,
+                          child: SingleChildScrollView(
+                            controller: horizontal,
+                            scrollDirection: Axis.horizontal,
+                            child: TvFocusRegion(
+                              horizontal: true,
+                              child: Row(
+                                children: [
+                                  for (var i = 0; i < 6; i++)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                                      child: TvFocusable(
+                                        key: ValueKey('h-item-$i'),
+                                        onTap: () {},
+                                        builder: (_, _) => const SizedBox(width: 120, height: 48),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 1200),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final first = find.byKey(const ValueKey('h-item-0'));
+          tester
+              .widget<Focus>(find.descendant(of: first, matching: find.byType(Focus)).first)
+              .focusNode!
+              .requestFocus();
+          await tester.pump();
+          expect(horizontal.offset, 0);
+
+          final forward = direction == TextDirection.ltr ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft;
+          final backward = direction == TextDirection.ltr
+              ? LogicalKeyboardKey.arrowLeft
+              : LogicalKeyboardKey.arrowRight;
+
+          for (var i = 0; i < 5; i++) {
+            await _press(tester, forward);
+          }
+          expect(horizontal.offset, greaterThan(0));
+          expect(vertical.offset, 0);
+
+          for (var i = 0; i < 5; i++) {
+            await _press(tester, backward);
+          }
+          expect(horizontal.offset, 8.0);
+          expect(vertical.offset, 0);
+        },
+      );
+    }
+
+    testWidgets('3.4: TvFavoritesPane drawer close restores focus to trigger button', (tester) async {
       tester.view
         ..physicalSize = const Size(1280, 720)
         ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 
       final services = await _makeServices(tester);
-      for (final (section, hiddenIds) in [
-        (SettingsSection.platforms, ['twitch_languages']),
-        (SettingsSection.refresh, ['live_alert', 'live_alert_tags', 'live_alert_background']),
-        (SettingsSection.general, ['asmr_sleep', 'asmr_minutes', 'clipboard_rooms']),
-        (SettingsSection.playerKernel, ['hard_stop']),
+      await tester.pumpWidget(_tvShell(services, const TvFavoritesPane()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final trigger = find.byKey(const ValueKey('tv-favorites-filter-drawer'));
+      expect(trigger, findsOneWidget);
+      await tester.tap(trigger);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.byKey(const ValueKey('tv-favorites-drawer')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('tv-favorites-drawer-close')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.byKey(const ValueKey('tv-favorites-drawer')), findsNothing);
+      final triggerNode = tester
+          .widget<Focus>(find.descendant(of: trigger, matching: find.byType(Focus)).first)
+          .focusNode!;
+      expect(triggerNode.hasPrimaryFocus, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
+
+  group('Batch 4: Settings, Backup, Update & TvAppFrame fixes', () {
+    test('4.2: tvSettingsRootTitles covers every route in tvSharedPageRoutes', () {
+      for (final path in tvSharedPageRoutes.keys) {
+        expect(tvSettingsRootTitles.containsKey(path), isTrue, reason: 'missing TV root title for $path');
+      }
+    });
+
+    testWidgets('4.3: TV settings sections hide the 8 dead mobile/legacy settings while showing active ones', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(1280, 720)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final services = await _makeServices(tester);
+      for (final (section, hiddenIds, visibleId) in [
+        (SettingsSection.platforms, ['twitch_languages'], 'platform_list'),
+        (SettingsSection.refresh, ['live_alert', 'live_alert_tags', 'live_alert_background'], 'auto_refresh'),
+        (SettingsSection.general, ['asmr_sleep', 'asmr_minutes', 'clipboard_rooms'], 'splash'),
+        (SettingsSection.playerKernel, ['hard_stop'], 'hardware_decoding'),
       ]) {
         await tester.pumpWidget(_tvShell(services, TvSettingsSectionPage(section: section)));
         await tester.pumpAndSettle();
+        expect(
+          find.byKey(ValueKey('settings-entry-$visibleId')),
+          findsOneWidget,
+          reason: '${section.name}/$visibleId must remain visible on TV',
+        );
         for (final id in hiddenIds) {
-          expect(find.byKey(ValueKey('setting-$id')), findsNothing, reason: '${section.name}/$id must be hidden on TV');
+          expect(
+            find.byKey(ValueKey('settings-entry-$id')),
+            findsNothing,
+            reason: '${section.name}/$id must be hidden on TV',
+          );
         }
       }
       await tester.pumpWidget(const SizedBox.shrink());
@@ -369,42 +568,127 @@ void main() {
       expect(find.text('notes.md'), findsNothing);
     });
 
-    test(
-      '4.5: flat 3.x backup replace restore with null parts clears previous data and restores searchWords',
-      () async {
-        final store = await LiveStore.memory(cipher: FakeCipher());
-        addTearDown(store.close);
-        await store.follows.add(LiveRoom(platform: SiteIds.bilibili, roomId: '999', nick: 'OldHost'));
-        await store.meta.set(SearchHistory.key, jsonEncode(['old_word']));
-
-        final flat = <String, Object?>{
-          'themeMode': 'dark',
-          'favoriteRooms': jsonEncode([
-            {'platform': SiteIds.douyu, 'roomId': '111', 'nick': 'NewHost'},
-          ]),
-          searchSection: {
-            'history': ['new_word'],
-          },
-        };
-        await restoreBackup(BackupService(store), store, flat, BackupScope.all, mode: RestoreMode.replace);
-        final follows = await store.follows.all();
-        expect(follows.map((r) => r.roomId).toList(), ['111']);
-        expect(await storedSearchWords(store), ['new_word']);
-      },
-    );
-
-    testWidgets('4.6: TvAppFrame refuses file:// URIs in AppNavigator.openExternal', (tester) async {
+    testWidgets('4.5 / R1: restoreWithPreview on flat 3.x backup with Map keys clears previous data on replace', (
+      tester,
+    ) async {
       final services = await _makeServices(tester);
-      await tester.pumpWidget(_tvShell(services, const SizedBox.shrink()));
-      await tester.pump();
-      final opened = await AppNavigator.openExternal(Uri.file('/storage/emulated/0/Download'));
-      expect(opened, isFalse);
-      expect(find.byKey(const ValueKey('tv-link-dialog')), findsNothing);
+      final store = services.store;
+      await tester.runAsync(() async {
+        await store.follows.add(LiveRoom(platform: SiteIds.bilibili, roomId: '999', nick: 'OldHost'));
+        await store.history.record(LiveRoom(platform: SiteIds.bilibili, roomId: '888', nick: 'OldHist'));
+        await store.blockLists.add(BlockKind.keyword, 'old_shield');
+        await store.meta.set(SearchHistory.key, jsonEncode(['old_word']));
+      });
+
+      final flat = <String, Object?>{
+        'themeMode': 'dark',
+        'favoriteRooms': jsonEncode([
+          {'platform': SiteIds.douyu, 'roomId': '111', 'nick': 'NewHost'},
+        ]),
+        'custom_tags_data': <String, Object?>{},
+        searchSection: {
+          'history': ['new_word'],
+        },
+      };
+      expect(syncPartsIn(flat), isEmpty);
+
+      late BuildContext hostContext;
+      await tester.pumpWidget(
+        _tvShell(
+          services,
+          Builder(
+            builder: (ctx) {
+              hostContext = ctx;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      final result = restoreWithPreview(
+        hostContext,
+        service: BackupService(store),
+        store: store,
+        fileName: 'legacy-3x.json',
+        scope: BackupScope.all,
+        read: () async => flat,
+        readFailedKey: 'recover_backup_failed',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('backup-restore-mode')),
+          matching: find.text(i18n('backup_restore_mode_replace')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('backup-restore-confirm')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('backup-replace-confirm')));
+      await tester.pumpAndSettle();
+      expect(await result, isTrue);
+
+      final follows = await tester.runAsync(store.follows.all);
+      final history = await tester.runAsync(store.history.all);
+      final shields = await tester.runAsync(() => store.blockLists.list(BlockKind.keyword));
+      final words = await tester.runAsync(() => storedSearchWords(store));
+      expect(follows!.map((r) => r.roomId).toList(), ['111']);
+      expect(history, isEmpty);
+      expect(shields, isEmpty);
+      expect(words, ['new_word']);
+    });
+
+    testWidgets('4.6: TvAppFrame allows only http/https URIs with non-empty host in AppNavigator.openExternal', (
+      tester,
+    ) async {
+      final services = await _makeServices(tester);
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const Scaffold(body: SizedBox.shrink()),
+          ),
+        ],
+      );
+      AppNavigator.router = router;
+      addTearDown(() {
+        AppNavigator.router = null;
+        router.dispose();
+      });
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [appServicesProvider.overrideWithValue(services)],
+          child: LiveUiScope(
+            config: LiveUiConfig(strings: currentStrings!.ui),
+            child: MaterialApp.router(
+              theme: const LiveTheme(primaryColor: LiveTheme.brandBlue).dark,
+              routerConfig: router,
+              builder: (_, child) => TvAppFrame(child: child!),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final rejected in [
+        Uri.file('/storage/emulated/0/Download'),
+        Uri.parse('content://media/external/file/1'),
+        Uri.parse('javascript:alert(1)'),
+        Uri.parse('http://'),
+      ]) {
+        expect(await AppNavigator.openExternal(rejected), isFalse, reason: '$rejected');
+        expect(find.byKey(const ValueKey('tv-link-dialog')), findsNothing);
+      }
+      final opened = AppNavigator.openExternal(Uri.parse('https://example.com/release'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('tv-link-dialog')), findsOneWidget);
+      await _press(tester, LogicalKeyboardKey.escape);
+      expect(await opened, isTrue);
     });
 
     testWidgets('4.6: ensureDownloadDirectory does not persist an unwritable directory', (tester) async {
       final dir = await tester.runAsync(() => Directory.systemTemp.createTemp('purelive_audit_dl_'));
       addTearDown(() => tester.runAsync(() => dir!.delete(recursive: true)));
+      final regularFile = File(p.join(dir!.path, 'not_a_directory'));
+      await tester.runAsync(() => regularFile.writeAsString('block'));
       final services = await _makeServices(tester);
       await tester.runAsync(() => services.store.settings.set(Settings.downloadDirectoryPath, '/existing/valid'));
       late BuildContext hostContext;
@@ -419,24 +703,40 @@ void main() {
           ),
         ),
       );
+      var pickCalled = false;
       final tools = UpdateDownloadTools(
         downloader: FileDownloader(services.http),
-        folder: () async => dir!,
-        defaultFolder: () async => Directory(p.join(dir!.path, 'missing_default')),
+        folder: () async => dir,
+        defaultFolder: () async => Directory(p.join(dir.path, 'missing_default')),
         settings: services.store.settings,
-        pickFolder: () async => '/proc/definitely_unwritable_purelive_test',
+        pickFolder: () async {
+          pickCalled = true;
+          return regularFile.path;
+        },
       );
       final result = ensureDownloadDirectory(hostContext, tools);
-      await tester.pumpAndSettle();
-      final pickBtn = find.byKey(const ValueKey('download-dir-pick'));
-      if (pickBtn.evaluate().isNotEmpty) {
-        await tester.tap(pickBtn);
-        await tester.pumpAndSettle();
-      } else {
-        Navigator.of(hostContext).pop();
-        await tester.pumpAndSettle();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      final pickBtn = find.byKey(const ValueKey('download-directory-pick'));
+      expect(pickBtn, findsOneWidget);
+      var done = false;
+      bool? ok;
+      unawaited(
+        result.then((value) {
+          ok = value;
+          done = true;
+        }),
+      );
+      await tester.tap(pickBtn);
+      await tester.pump();
+      for (var i = 0; i < 40 && !done; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+        await tester.pump();
       }
-      expect(await result, isFalse);
+      expect(pickCalled, isTrue);
+      expect(done, isTrue);
+      expect(ok, isFalse);
       expect(services.store.settings.get(Settings.downloadDirectoryPath), '/existing/valid');
     });
   });

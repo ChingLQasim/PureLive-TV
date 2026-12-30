@@ -68,6 +68,9 @@ class TvDanmakuDrawerBody extends ConsumerWidget {
     final strokeOn = watchSetting(ref, Settings.enableDanmakuStroke);
     final noEmoji = watchSetting(ref, Settings.noEmojiMode);
     final showGifts = watchSetting(ref, Settings.danmakuShowGifts);
+    final managed = watchSetting(ref, Settings.danmakuConnectionManaged);
+    final retryEnabled = watchSetting(ref, Settings.danmakuConnectionRetryEnabled);
+    final periodicEnabled = watchSetting(ref, Settings.danmakuConnectionPeriodicEnabled);
     watchSetting(ref, Settings.danmakuTopArea);
     watchSetting(ref, Settings.danmakuBottomArea);
     watchSetting(ref, Settings.danmakuFontWeight);
@@ -196,9 +199,6 @@ class TvDanmakuDrawerBody extends ConsumerWidget {
         ListenableBuilder(
           listenable: roomController,
           builder: (context, _) {
-            final managed = watchSetting(ref, Settings.danmakuConnectionManaged);
-            final retryEnabled = watchSetting(ref, Settings.danmakuConnectionRetryEnabled);
-            final periodicEnabled = watchSetting(ref, Settings.danmakuConnectionPeriodicEnabled);
             final (statusLabel, dotColor) = switch (roomController.chatConnection) {
               ChatConnection.connected => (i18n('danmaku_connection_connected'), palette.statusOk),
               ChatConnection.connecting => (

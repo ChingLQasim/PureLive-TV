@@ -135,7 +135,7 @@ class TagTile extends StatelessWidget {
                         zoom: false,
                         onTap: onOpen,
                         builder: (_, _) => Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+                          padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 8, 10),
                           child: Semantics(button: true, enabled: enabled, child: details),
                         ),
                       ),

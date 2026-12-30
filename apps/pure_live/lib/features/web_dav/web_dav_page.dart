@@ -267,11 +267,11 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
   /// "备份到当前目录": the three kinds of file first (J03.1, as the backup
   /// page asks), so a manual upload no longer always carries the settings
   /// without the accounts; null when the user cancelled.
-  Future<void> _uploadChoices(BackupScope scope) async {
+  Future<void> _uploadChoices() async {
     if (!_idle) return;
     final contents = await chooseBackupContents(context, _store, icon: AppIcons.webDavUpload);
     if (contents == null || !mounted) return;
-    await _upload(scope, contents: contents);
+    await _upload(BackupScope.all, contents: contents);
   }
 
   Future<void> _upload(BackupScope scope, {BackupContents contents = BackupContents.settings}) =>
@@ -402,17 +402,13 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
       context,
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'webdav-help'),
-        builder: (routeContext) {
-          const page = WebDavHelpPage();
-          return tv
-              ? TvSettingsScaffold(
-                  title: i18n('webdav_help_tutorial'),
-                  pageKey: const ValueKey('tv-settings-page-webdav-help'),
-                  contentHasHeader: true,
-                  child: page,
-                )
-              : page;
-        },
+        builder: (routeContext) => wrapTvSettingsRoute(
+          routeContext,
+          title: i18n('webdav_help_title'),
+          pageKey: const ValueKey('tv-settings-page-webdav-help'),
+          child: const WebDavHelpPage(),
+          tv: tv,
+        ),
       ),
     );
   }
@@ -557,7 +553,7 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
                         minimumSize: const Size(0, 40),
                         shape: const RoundedRectangleBorder(borderRadius: AppRadii.button),
                       ),
-                      onPressed: canUpload ? () => unawaited(_uploadChoices(BackupScope.all)) : null,
+                      onPressed: canUpload ? () => unawaited(_uploadChoices()) : null,
                       icon: uploading
                           ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
                           : const Icon(AppIcons.webDavUpload, size: AppIconSizes.md),

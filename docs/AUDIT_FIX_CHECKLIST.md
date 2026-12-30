@@ -1,7 +1,7 @@
 # PureLive-TV 巡检修复清单
 
-> 分支：`dev`  
-> 范围：基于 2026-12-30 全仓逻辑与 Android TV 交互巡检确认的真实缺陷（共 24 项，分 4 批执行）。  
+> 分支：`dev`
+> 范围：基于 2026-12-30 全仓逻辑与 Android TV 交互巡检确认的真实缺陷（共 24 项，分 4 批执行）。
 > 约束：不修改版本号、不推送远端、不创建 PR；文件路径以反引号标注避免触发文档死链校验。
 
 ## 进度总览
@@ -126,3 +126,24 @@
   - `tools/gate/check_ui_structure.py`：通过（exit 0）
   - `tools/docs/docs.py --check`：通过（exit 0）
   - `tools/docs/owners.py --check`：通过（exit 0）
+
+---
+
+## PR #8 Review 修复记录（基于 `0f112d6`）
+
+- [x] **[R1] 3.x 扁平备份覆盖恢复跳过清理**：`apps/pure_live/lib/shared/backup/sync_parts.dart`（`syncPartsIn` 入口增加 `syncPartsSplittable` 守卫）与 `apps/pure_live/lib/shared/backup/backup_preview_dialog.dart`（显式 `!syncPartsSplittable(json)` 守卫）。
+- [x] **[R2] `KeyboardScrollArea._siblingLeft()` 跨滚动容器误跳**：`packages/live_ui/lib/src/widgets/keyboard_scroll_area.dart` 限制同一 `Scrollable`、可见视口相交并排除祖孙节点；新增 `packages/live_ui/test/keyboard_scroll_area_test.dart`。
+- [x] **[R3] `TvFocusRegion` 横向滚动 RTL 失效与联动外层纵向视图**：`apps/pure_live/lib/tv/widgets/tv_focus_region.dart` 改为定位自身 `RenderAbstractViewport`、双守卫 `hasViewportDimension && hasContentDimensions` 并同步 `position.jumpTo`。
+- [x] **[R4] `RoomBackgroundPolicy.start()` 在 `inactive` 初始化漏挂起**：`apps/pure_live/lib/features/live_play/logic/background_playback.dart` 固定初始化 `_away = false`。
+- [x] **[R5] 重写 6 条空转回归测试并补齐缺失分支**：
+  - `packages/live_media/test/flv_splicer_test.dart`（延迟新连接首帧确保触发 `_held`，断言 `maxVideoGap == 40` 且 `out.video.last >= 369000`；变异移除 `_clearHold()` 后失败：`Expected <40>, Actual <101000>`）。
+  - `packages/live_media/test/relay_test.dart`（验证同源 `Set-Cookie` 与新 `tok=fresh` 并存，另测 `recipe.cookies`）。
+  - `apps/pure_live/test/tv/tv_audit_fixes_test.dart`（2.2 调用 `controller.start()` + 短 `minuteLength` + `inactive` 起播、4.3 使用真实 `settings-entry-*` 并校验可见项、4.5 端到端走 `restoreWithPreview` 并变异验证失败：`Expected empty, Actual [SyncPart.settings]`、4.6 使用真实 `download-directory-pick` 并以 `runAsync` 驱动真实 `dart:io` 不可写文件校验；另补 R3 LTR/RTL、4.6 `_showLink` 白名单、4.2 路由覆盖、3.4 抽屉关闭焦点恢复）。
+  - 补充 `packages/live_core/test/`（B 站分区去重与非法 `areaType`、大小写/重复 `SESSDATA` 与非登录 Cookie、斗鱼 `copyWith` `unknown -> off-air`、虎牙重复页早停与 `pageSize == 0`）、`apps/pure_live/test/features/live_play/audio_focus_test.dart`、`apps/pure_live/test/shared/danmaku/managed_connection_test.dart` 与 `apps/pure_live/test/shared/text_input_intake_test.dart`。
+- [x] **Optional #1–#7、死代码与 Nits**：`_showLink` 改 `http`/`https` + 非空 `host` 白名单；`tv_danmaku_drawer.dart` 提升 `watchSetting`；`tv_favorites_pane.dart` 空列表刷新重置 `allPlatforms`/`allTags` 并简化 `_closeDrawer`；`bilibili_site.dart` `_cookieField` 遍历 `allMatches` 且 `_isSignedIn` 仅认 `verifiedUid > 0` / 非空 `SESSDATA`；`huya_site.dart` 重复直播页早停提至顶层；`bilibili_api.dart` 对齐 `area_v2_id` 回退；`settings_section_view.dart` 统一 `SettingsRowStyle.tvOf(context)`；移除死代码 `TextResourceResult.play`；`live_room.dart` 抽出 `_sameBroadcastState` 并更新注释；`plugins.dart` 合并 `on Object`；`web_dav_page.dart` 移除冗余 `scope` 参数并复用 `wrapTvSettingsRoute`；`bilibili_accounts.dart` 传 `dividerIndent: 56`；`tag_tile.dart` 改 `EdgeInsetsDirectional.fromSTEB`；`tv_chat_panel.dart` 改用 `ChatListStyle.of`；移除本文件第 3–4 行尾空格。
+- **说明**：`packages/live_core/test/sites/bilibili_api_test.dart` 在首次提交中同步更新了 `areaReference` 断言；`favorite_controller.dart`、`huya_api.dart`、`favorite_refresh_freshness_test.dart`、`account_follow_sync_test.dart`、`huya_qr_login_test.dart`、`components_test.dart` 为 `dart format` 纯格式变更。
+- **复审后全量验证（`dart analyze --fatal-infos` 均为 `No issues found!`，`git diff --check` exit 0，6 项 Python 门禁全部 exit 0）**：
+  - `packages/live_media`：`54/54 passed`
+  - `packages/live_core`：`760/760 passed`
+  - `packages/live_ui`：`338/338 passed`
+  - `apps/pure_live`：`1380/1380 passed`（总计 **2,532/2,532** 通过）

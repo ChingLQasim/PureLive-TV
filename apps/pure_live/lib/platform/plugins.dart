@@ -4,7 +4,6 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -119,12 +118,6 @@ Future<String?> pickBackupPath(BuildContext context, {required String initial, r
       allowedExtensions: Platform.isAndroid ? null : const ['gz', 'txt', 'json'],
     );
     return file?.path;
-  } on PlatformException {
-    if (!context.mounted) return null;
-    return await showFileBrowser(context, initial: initial, pickFile: pickFile);
-  } on MissingPluginException {
-    if (!context.mounted) return null;
-    return await showFileBrowser(context, initial: initial, pickFile: pickFile);
   } on Object {
     if (!context.mounted) return null;
     return await showFileBrowser(context, initial: initial, pickFile: pickFile);

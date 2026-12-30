@@ -133,6 +133,36 @@ void main() {
     expect(resolved!.areaId, '86');
     expect(resolved.areaType, '2');
     expect(lookupSite.catalogCalls, 1);
+
+    // Distinct parent_area_id values stay separate during Bilibili deduplication.
+    const dupA = LiveArea(platform: SiteIds.bilibili, areaType: '2', areaId: '86', areaName: '同名分区');
+    const dupB = LiveArea(platform: SiteIds.bilibili, areaType: '3', areaId: '86', areaName: '同名分区');
+    final dupRoom = LiveRoom(platform: SiteIds.bilibili, roomId: '124', areaId: '86', area: '同名分区');
+    final dupSite = _Site(
+      SiteIds.bilibili,
+      room: dupRoom,
+      catalog: [
+        LiveCategory(id: '2', name: 'A', children: const [dupA]),
+        LiveCategory(id: '3', name: 'B', children: const [dupB]),
+      ],
+    );
+    expect(await resolveRoomAreaReference(site: dupSite, room: dupRoom), isNull);
+
+    // Non-negative numeric areaType ('0') is accepted; negative or non-numeric is rejected.
+    const zeroType = LiveArea(platform: SiteIds.bilibili, areaType: '0', areaId: '86', areaName: 'Zero');
+    final zeroRoom = LiveRoom(platform: SiteIds.bilibili, roomId: '125', areaId: '86', areaReference: zeroType);
+    final zeroSite = _Site(SiteIds.bilibili, room: zeroRoom);
+    expect((await resolveRoomAreaReference(site: zeroSite, room: zeroRoom))?.areaType, '0');
+    for (final invalid in ['-1', 'abc']) {
+      final badRef = LiveArea(platform: SiteIds.bilibili, areaType: invalid, areaId: '86', areaName: 'Bad');
+      final badRoom = LiveRoom(platform: SiteIds.bilibili, roomId: '126', areaId: '86', areaReference: badRef);
+      final badSite = _Site(SiteIds.bilibili, room: badRoom);
+      expect(
+        await resolveRoomAreaReference(site: badSite, room: badRoom),
+        isNull,
+        reason: invalid,
+      );
+    }
   });
   test('a failed catalog is retryable and resolves by matching area name', () async {
     const page = LiveArea(platform: SiteIds.douyin, areaId: '777,1', areaName: 'Known name');

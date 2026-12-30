@@ -255,4 +255,16 @@ void main() {
     await settle();
     expect(session.state.status, PlaybackStatus.paused);
   });
+
+  test('onAppResumed does not resume when mayPlayNow returns false', () async {
+    port.begin(AudioInterruptionType.pause);
+    await settle();
+    mayPlay = false;
+    port.end(AudioInterruptionType.pause);
+    await settle();
+    expect(session.state.status, PlaybackStatus.paused);
+    focus.onAppResumed();
+    await settle();
+    expect(session.state.status, PlaybackStatus.paused);
+  });
 }

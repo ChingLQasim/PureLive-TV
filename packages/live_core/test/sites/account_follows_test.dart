@@ -506,6 +506,61 @@ void main() {
       final firstRooms = await firstSite.getAccountFollows();
       expect(firstHttp.requests, hasLength(2));
       expect(firstRooms.map((r) => r.roomId).toList(), ['1009']);
+
+      // Stops on repeated non-empty live page even when server reports a large total.
+      final repeatHttp = _StubHttp(
+        (request) => wupResponse(
+          request,
+          huyaFollowResponse(
+            code: 0,
+            total: 99,
+            pageSize: 2,
+            items: [
+              (w) => w
+                ..writeInt(0, 1)
+                ..writeString(2, 'U1')
+                ..writeInt(5, 1001)
+                ..writeInt(9, 1),
+            ],
+          ),
+        ),
+      );
+      final repeatSite = HuyaSite(
+        repeatHttp,
+        cookies: _FakeCookieVault(const {SiteIds.huya: 'udb_uid=888999; udb_biztoken=bt-1; guid=guid-abc'}),
+      );
+      expect((await repeatSite.getAccountFollows()).map((r) => r.roomId).toList(), ['1001']);
+      expect(repeatHttp.requests, hasLength(2));
+
+      // Stops via rawSeen >= total when pageSize is 0.
+      final zeroPageSizeHttp = _StubHttp(
+        (request) => wupResponse(
+          request,
+          huyaFollowResponse(
+            code: 0,
+            total: 2,
+            pageSize: 0,
+            items: [
+              (w) => w
+                ..writeInt(0, 1)
+                ..writeString(2, 'U1')
+                ..writeInt(5, 1001)
+                ..writeInt(9, 1),
+              (w) => w
+                ..writeInt(0, 2)
+                ..writeString(2, 'U2')
+                ..writeInt(5, 1002)
+                ..writeInt(9, 0),
+            ],
+          ),
+        ),
+      );
+      final zeroPageSizeSite = HuyaSite(
+        zeroPageSizeHttp,
+        cookies: _FakeCookieVault(const {SiteIds.huya: 'udb_uid=888999; udb_biztoken=bt-1; guid=guid-abc'}),
+      );
+      expect((await zeroPageSizeSite.getAccountFollows()).map((r) => r.roomId).toList(), ['1001', '1002']);
+      expect(zeroPageSizeHttp.requests, hasLength(1));
     });
   });
 

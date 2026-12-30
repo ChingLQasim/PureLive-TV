@@ -243,13 +243,15 @@ final class BilibiliSite extends LiveSite
   static Map<String, String> _headers(String cookie) => BilibiliApi.apiHeaders(cookie);
 
   static String? _cookieField(String cookie, String name, {bool caseSensitive = true}) {
-    final value = RegExp('(?:^|;)\\s*$name=([^;]*)', caseSensitive: caseSensitive).firstMatch(cookie)?.group(1)?.trim();
-    return value == null || value.isEmpty ? null : value;
+    for (final match in RegExp('(?:^|;)\\s*$name=([^;]*)', caseSensitive: caseSensitive).allMatches(cookie)) {
+      final value = match.group(1)?.trim();
+      if (value != null && value.isNotEmpty) return value;
+    }
+    return null;
   }
 
   bool _isSignedIn(_Session session) =>
-      BilibiliApi.danmakuUid(cookie: session.login, storedUid: _uid(session)) > 0 ||
-      _cookieField(session.login, 'SESSDATA', caseSensitive: false) != null;
+      session.verifiedUid > 0 || _cookieField(session.login, 'SESSDATA', caseSensitive: false) != null;
 
   String _longId(LiveRoom room) => switch (room.data) {
     final BilibiliRoomData data => data.longId,

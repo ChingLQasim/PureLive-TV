@@ -40,7 +40,7 @@ final class RoomBackgroundPolicy with WidgetsBindingObserver {
     _started = true;
     final state = WidgetsBinding.instance.lifecycleState;
     _foreground = state == null || state == AppLifecycleState.resumed;
-    _away = !_foreground;
+    _away = false;
     controller.mayAutoStart = _mayAutoStart;
     WidgetsBinding.instance.addObserver(this);
   }

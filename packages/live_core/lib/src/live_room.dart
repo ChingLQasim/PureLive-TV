@@ -602,6 +602,18 @@ final class LiveRoom {
     );
   }
 
+  static bool _sameBroadcastState(LiveStatus? current, LiveStatus? next) {
+    final nextOffAir = switch (next) {
+      LiveStatus.offline || LiveStatus.banned || LiveStatus.carousel => true,
+      _ => false,
+    };
+    return switch ((current, next)) {
+      (_, null || LiveStatus.unknown) => true,
+      (null || LiveStatus.unknown, _) => !nextOffAir,
+      (final left, final right) => left == right,
+    };
+  }
+
   /// A fresh detail [incoming] applied without losing local data.
   ///
   /// Responses are sparse: an omitted state, title or audience means "not in
@@ -613,25 +625,17 @@ final class LiveRoom {
   /// [startedAt] and [restriction] describe one broadcast. The incoming value
   /// wins whenever it is given ([LiveRestriction.none] clears a stored
   /// restriction). An omitted one keeps the stored value while [incoming]
-  /// reports no other state (its state is omitted or unknown, the stored one
-  /// is unknown, or both are the same); once the state changes, for example
-  /// live to offline or replay to live, it becomes null (not known), so a
-  /// later broadcast never shows the last one's start time or restriction.
+  /// reports no other state (its state is omitted or unknown, or both are the
+  /// same); transitioning from `unknown` to an off-air state (`offline`,
+  /// `banned`, or `carousel`) or between distinct states clears them to null,
+  /// so a later broadcast never shows the last one's start time or restriction.
   LiveRoom mergeFrom(LiveRoom incoming) {
     if (!hasSameIdentity(incoming)) return this;
     String prefer(String incoming, String current) => incoming.trim().isEmpty ? current : incoming;
     String? preferNullable(String? incoming, String? current) =>
         incoming == null || incoming.trim().isEmpty ? current : incoming;
     final given = incoming.audienceMetricType;
-    final incomingOffAir = switch (incoming.liveStatus) {
-      LiveStatus.offline || LiveStatus.banned || LiveStatus.carousel => true,
-      _ => false,
-    };
-    final sameState = switch ((liveStatus, incoming.liveStatus)) {
-      (_, null || LiveStatus.unknown) => true,
-      (null || LiveStatus.unknown, _) => !incomingOffAir,
-      (final current, final next) => current == next,
-    };
+    final sameState = _sameBroadcastState(liveStatus, incoming.liveStatus);
     // A light refresh can remain live while naming a different movie. A
     // first known id also cannot authenticate a legacy timestamp without id.
     final knownIdChanged = broadcastId != null && incoming.broadcastId != null && incoming.broadcastId != broadcastId;
@@ -766,15 +770,7 @@ final class LiveRoom {
     int? lastWatchedAt,
     List<String>? tagIds,
   }) {
-    final nextOffAir = switch (liveStatus) {
-      LiveStatus.offline || LiveStatus.banned || LiveStatus.carousel => true,
-      _ => false,
-    };
-    final sameState = switch ((this.liveStatus, liveStatus)) {
-      (_, null || LiveStatus.unknown) => true,
-      (null || LiveStatus.unknown, _) => !nextOffAir,
-      (final current, final next) => current == next,
-    };
+    final sameState = _sameBroadcastState(this.liveStatus, liveStatus);
     final incomingBroadcast = _publicBroadcastId(broadcastId);
     final sameBroadcast = sameState && (incomingBroadcast == null || incomingBroadcast == this.broadcastId);
     final nextBroadcast = incomingBroadcast ?? (sameBroadcast ? this.broadcastId : null);

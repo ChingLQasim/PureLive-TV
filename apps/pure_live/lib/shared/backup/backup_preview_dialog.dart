@@ -303,7 +303,7 @@ Future<bool> restoreWithPreview(
     if (!sure || !context.mounted) return false;
   }
   final follows = preview.scope == BackupScope.follows;
-  final selectedParts = choice.parts.isEmpty ? null : choice.parts;
+  final selectedParts = !syncPartsSplittable(json) || choice.parts.isEmpty ? null : choice.parts;
   try {
     await restoreBackup(
       service,

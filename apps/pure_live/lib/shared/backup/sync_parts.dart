@@ -143,6 +143,7 @@ bool syncPartsSplittable(Map<String, Object?> data) => data['backupVersion'] != 
 
 /// The parts [data] (a sectioned backup) holds, in [SyncPart] order.
 List<SyncPart> syncPartsIn(Map<String, Object?> data) {
+  if (!syncPartsSplittable(data)) return const [];
   final found = <SyncPart>{};
   for (final MapEntry(key: section, :value) in data.entries) {
     if (_fileKeys.contains(section) || value is! Map) continue;

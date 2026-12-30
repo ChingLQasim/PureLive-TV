@@ -9,6 +9,7 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/live_play/danmaku/chat_feed.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/shared/danmaku/chat_list_settings.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 
 /// Forced-Dark 10-foot read-only complete chat drawer (`TV-047`, Sheet 12).
@@ -139,7 +140,7 @@ class _TvChatPanelState extends ConsumerState<TvChatPanel> {
   Widget build(BuildContext context) {
     final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
-    final compact = watchSetting(ref, Settings.danmakuListStyle) == 'compact';
+    final compact = ChatListStyle.of(watchSetting(ref, Settings.danmakuListStyle)) == ChatListStyle.compact;
     final drawerWidth = math.min(scale.px(TvChatPanel.width), MediaQuery.sizeOf(context).width * 0.44);
     return FocusScope(
       autofocus: true,

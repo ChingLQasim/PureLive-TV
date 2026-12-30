@@ -53,7 +53,11 @@ final class _Cdn {
         response.add(segment);
       case '/renew/2/master.m3u8' when failRenew2Master:
         response.statusCode = HttpStatus.forbidden;
-      case '/token/master.m3u8' || '/renew/1/master.m3u8' || '/renew/2/master.m3u8':
+      case '/renew/1/master.m3u8':
+        response
+          ..headers.add(HttpHeaders.setCookieHeader, 'sid=keep; Path=/renew/; Max-Age=600')
+          ..write('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nv/media.m3u8\n');
+      case '/token/master.m3u8' || '/renew/2/master.m3u8':
         response.write('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nv/media.m3u8\n');
       case '/token/v/media.m3u8' || '/renew/1/v/media.m3u8' || '/renew/2/v/media.m3u8':
         response.write('#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\n1.ts\n');
@@ -144,11 +148,39 @@ void main() {
     expect(await input.renewNow(), isTrue);
     final masterReq = cdn.requests['/renew/2/master.m3u8']!;
     expect(masterReq.auth, 'Bearer fresh');
-    expect(masterReq.cookie, 'tok=fresh');
+    final cookies = masterReq.cookie!.split(';').map((s) => s.trim()).toSet();
+    expect(cookies, containsAll(['sid=keep', 'tok=fresh']));
     expect(masterReq.stale, isNull);
     await _text(child);
     expect(cdn.requests.keys, contains('/renew/2/v/media.m3u8'));
     expect(input.line.url, endsWith('/renew/2/master.m3u8'));
+  });
+
+  test('recipe.cookies and same-origin Set-Cookie are preserved across renewNow', () async {
+    final lease = PlayLease(refreshAt: DateTime.now().add(const Duration(hours: 1)), cutsConnection: true);
+    final input = relay.openHls(
+      LivePlayLine(
+        cdn.base('/renew/1/master.m3u8'),
+        format: StreamFormat.hls,
+        lease: lease,
+        headers: const {'cookie': 'ignored=1'},
+      ),
+      site: 'chzzk',
+      recipe: HlsRelayRecipe(cookies: (_) => 'pref=1'),
+      renew: (current) async => LivePlayLine(
+        cdn.base('/renew/2/master.m3u8'),
+        format: StreamFormat.hls,
+        lease: lease,
+        headers: const {'authorization': 'Bearer fresh', 'cookie': 'ignored=2'},
+      ),
+    );
+    final child = _lastUri(await _text(input.uri));
+    await _text(child);
+    expect(await input.renewNow(), isTrue);
+    final masterReq = cdn.requests['/renew/2/master.m3u8']!;
+    final cookies = masterReq.cookie!.split(';').map((s) => s.trim()).toSet();
+    expect(cookies, containsAll(['sid=keep', 'pref=1']));
+    expect(cookies, isNot(contains('ignored=2')));
   });
 
   test('failed master renewal preserves the previous line and headers', () async {
