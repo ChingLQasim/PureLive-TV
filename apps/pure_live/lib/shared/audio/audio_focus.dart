@@ -4,7 +4,13 @@ import 'dart:io';
 
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_player/live_player.dart';
+
+/// Platform audio focus port provider; null on hosts where audio_session is unavailable.
+final Provider<AudioFocusPort?> audioFocusPortProvider = Provider(
+  (ref) => SystemAudioFocus.available ? SystemAudioFocus.instance : null,
+);
 
 /// The system's audio focus as the room sees it (G05.1): asking for it and
 /// giving it back, and what the system says while the room holds it. The
@@ -319,7 +325,9 @@ class RoomAudioFocus with WidgetsBindingObserver {
     _enqueue(() async {
       if (!_resumeWhenBack) return;
       _resumeWhenBack = false;
-      if (session.state.status == PlaybackStatus.paused) await session.resume();
+      if ((mayPlayNow?.call() ?? true) && session.state.status == PlaybackStatus.paused) {
+        await session.resume();
+      }
     });
   }
 

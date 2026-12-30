@@ -1,8 +1,11 @@
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/live_play/danmaku/chat_feed.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/i18n/i18n.dart';
@@ -15,7 +18,7 @@ import 'package:pure_live/tv/tv_theme.dart';
 /// D-pad Up/Down and PageUp/PageDown scroll cleanly with an explicit
 /// [ScrollController]; Back / Escape / Left closes the drawer and restores
 /// focus to the caller.
-class TvChatPanel extends StatefulWidget {
+class TvChatPanel extends ConsumerStatefulWidget {
   /// Never creates another room, socket, feed or playback session.
   const new({required this.controller, required this.onClose, super.key});
 
@@ -29,10 +32,10 @@ class TvChatPanel extends StatefulWidget {
   static const double width = 380;
 
   @override
-  State<TvChatPanel> createState() => _TvChatPanelState();
+  ConsumerState<TvChatPanel> createState() => _TvChatPanelState();
 }
 
-class _TvChatPanelState extends State<TvChatPanel> {
+class _TvChatPanelState extends ConsumerState<TvChatPanel> {
   final FocusNode _body = FocusNode(debugLabel: 'tv complete chat');
   final ScrollController _scroll = ScrollController();
 
@@ -77,7 +80,7 @@ class _TvChatPanelState extends State<TvChatPanel> {
     return KeyEventResult.handled;
   }
 
-  Widget _lineCard(BuildContext context, ChatLine line) {
+  Widget _lineCard(BuildContext context, ChatLine line, {required bool compact}) {
     final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
     final sender = switch (line.kind) {
@@ -89,7 +92,7 @@ class _TvChatPanelState extends State<TvChatPanel> {
       ChatLineKind.superChat => palette.accent.withValues(alpha: 0.18),
       ChatLineKind.gift => palette.statusWarn.withValues(alpha: 0.14),
       ChatLineKind.notice || ChatLineKind.system => palette.low,
-      ChatLineKind.chat => palette.card,
+      ChatLineKind.chat => compact ? OnVideoColors.clear : palette.card,
     };
     final nameColor = switch (line.kind) {
       ChatLineKind.superChat => palette.accent,
@@ -98,8 +101,8 @@ class _TvChatPanelState extends State<TvChatPanel> {
       ChatLineKind.chat => palette.accent,
     };
     return Container(
-      margin: EdgeInsets.only(bottom: scale.px(6)),
-      padding: EdgeInsets.symmetric(horizontal: scale.px(12), vertical: scale.px(8)),
+      margin: EdgeInsets.only(bottom: scale.px(compact ? 2 : 6)),
+      padding: EdgeInsets.symmetric(horizontal: scale.px(compact ? 6 : 12), vertical: scale.px(compact ? 4 : 8)),
       decoration: BoxDecoration(
         color: accentTint,
         borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
@@ -136,86 +139,91 @@ class _TvChatPanelState extends State<TvChatPanel> {
   Widget build(BuildContext context) {
     final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
+    final compact = watchSetting(ref, Settings.danmakuListStyle) == 'compact';
     final drawerWidth = math.min(scale.px(TvChatPanel.width), MediaQuery.sizeOf(context).width * 0.44);
-    return Focus(
-      focusNode: _body,
+    return FocusScope(
       autofocus: true,
-      onKeyEvent: _key,
-      child: Container(
-        key: const ValueKey('tv-complete-chat-panel'),
-        width: drawerWidth,
-        color: palette.drawerSurface,
-        padding: EdgeInsets.fromLTRB(
-          scale.px(20),
-          scale.px(TvOverscan.vertical),
-          scale.px(20),
-          scale.px(TvOverscan.vertical),
-        ),
-        child: ListenableBuilder(
-          listenable: widget.controller.chat,
-          builder: (context, _) {
-            final lines = widget.controller.chat.lines;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        i18n('danmaku_list'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
-                      ),
-                    ),
-                    if (lines.isNotEmpty)
-                      Container(
-                        padding: EdgeInsets.symmetric(horizontal: scale.px(8), vertical: scale.px(2)),
-                        decoration: BoxDecoration(
-                          color: palette.highest,
-                          borderRadius: BorderRadius.circular(scale.px(TvRadius.pill)),
-                        ),
+      child: Focus(
+        focusNode: _body,
+        autofocus: true,
+        onKeyEvent: _key,
+        child: Container(
+          key: const ValueKey('tv-complete-chat-panel'),
+          width: drawerWidth,
+          color: palette.drawerSurface,
+          padding: EdgeInsets.fromLTRB(
+            scale.px(20),
+            scale.px(TvOverscan.vertical),
+            scale.px(20),
+            scale.px(TvOverscan.vertical),
+          ),
+          child: ListenableBuilder(
+            listenable: widget.controller.chat,
+            builder: (context, _) {
+              final lines = widget.controller.chat.lines;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
                         child: Text(
-                          '${lines.length}',
-                          style: scale
-                              .font(TvTextSize.small, weight: FontWeight.w600, color: palette.textSecondary)
-                              .tabular,
+                          i18n('danmaku_list'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
                         ),
                       ),
-                  ],
-                ),
-                SizedBox(height: scale.px(12)),
-                Expanded(
-                  child: lines.isEmpty
-                      ? Center(
-                          child: Text(
-                            i18n('no_data'),
-                            style: scale.font(TvTextSize.body, color: palette.textSecondary),
+                      if (lines.isNotEmpty)
+                        Container(
+                          padding: EdgeInsets.symmetric(horizontal: scale.px(8), vertical: scale.px(2)),
+                          decoration: BoxDecoration(
+                            color: palette.highest,
+                            borderRadius: BorderRadius.circular(scale.px(TvRadius.pill)),
                           ),
-                        )
-                      : Scrollbar(
-                          controller: _scroll,
-                          thumbVisibility: true,
-                          child: ListView.builder(
-                            key: const ValueKey('live-play-chat'),
-                            controller: _scroll,
-                            reverse: true,
-                            padding: EdgeInsets.only(right: scale.px(6)),
-                            itemCount: lines.length,
-                            itemBuilder: (context, index) => _lineCard(context, lines[lines.length - 1 - index]),
+                          child: Text(
+                            '${lines.length}',
+                            style: scale
+                                .font(TvTextSize.small, weight: FontWeight.w600, color: palette.textSecondary)
+                                .tabular,
                           ),
                         ),
-                ),
-                Padding(
-                  padding: EdgeInsets.only(top: scale.px(8)),
-                  child: Text(
-                    i18n('tv_play_settings_hint'),
-                    style: scale.font(TvTextSize.small, color: palette.textSecondary),
+                    ],
                   ),
-                ),
-              ],
-            );
-          },
+                  SizedBox(height: scale.px(12)),
+                  Expanded(
+                    child: lines.isEmpty
+                        ? Center(
+                            child: Text(
+                              i18n('no_data'),
+                              style: scale.font(TvTextSize.body, color: palette.textSecondary),
+                            ),
+                          )
+                        : Scrollbar(
+                            controller: _scroll,
+                            thumbVisibility: true,
+                            child: ListView.builder(
+                              key: const ValueKey('live-play-chat'),
+                              controller: _scroll,
+                              reverse: true,
+                              padding: EdgeInsets.only(right: scale.px(6)),
+                              itemCount: lines.length,
+                              itemBuilder: (context, index) =>
+                                  _lineCard(context, lines[lines.length - 1 - index], compact: compact),
+                            ),
+                          ),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.only(top: scale.px(8)),
+                    child: Text(
+                      i18n('tv_play_settings_hint'),
+                      style: scale.font(TvTextSize.small, color: palette.textSecondary),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

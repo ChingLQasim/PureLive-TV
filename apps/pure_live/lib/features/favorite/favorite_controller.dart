@@ -532,11 +532,7 @@ final class FavoriteController extends ChangeNotifier {
     return at == null || _now().difference(at) >= staleAfter;
   }
 
-  Future<bool> _syncAccountFollows({
-    required bool manual,
-    String? platform,
-    bool Function()? cancelled,
-  }) async {
+  Future<bool> _syncAccountFollows({required bool manual, String? platform, bool Function()? cancelled}) async {
     final sync = accountSync;
     if (sync == null || _disposed || (cancelled?.call() ?? false)) return false;
     final signedIn = sync.signedInSupportedPlatforms();
@@ -559,9 +555,7 @@ final class FavoriteController extends ChangeNotifier {
     _accountSyncDepth++;
     _notify();
     try {
-      final outcomes = await Future.wait([
-        for (final id in targets) _syncOneAccountPlatform(sync, id),
-      ]);
+      final outcomes = await Future.wait([for (final id in targets) _syncOneAccountPlatform(sync, id)]);
       if (_disposed || (cancelled?.call() ?? false)) return false;
       return outcomes.any((outcome) => outcome != null && outcome.error == null && outcome.added > 0);
     } finally {

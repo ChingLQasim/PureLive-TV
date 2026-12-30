@@ -130,7 +130,7 @@ void _addGeneralNetworkAndData(_Catalog c) {
       desc: 'asmr_sleep_mode_desc',
       settings: [Settings.enableAsmrSleepMode],
       keywords: ['睡眠', '定时', 'sleep', '助眠', 'ASMR'],
-      when: _android,
+      when: _androidNonTv,
       searchIcon: AppIcons.settingsAutoSleep,
     )
     ..number(
@@ -147,7 +147,7 @@ void _addGeneralNetworkAndData(_Catalog c) {
       rangeText: 'custom_sleep_minutes_range',
       requires: () => [needsOn(Settings.enableAsmrSleepMode, 'asmr_sleep_mode')],
       keywords: ['睡眠', '定时', 'sleep', '助眠', 'ASMR'],
-      when: _android,
+      when: _androidNonTv,
     )
     ..group = 'settings_group_share'
     ..toggle(
@@ -157,6 +157,7 @@ void _addGeneralNetworkAndData(_Catalog c) {
       AppIcons.settingsClipboardRooms,
       desc: 'settings_clipboard_rooms_desc',
       keywords: ['剪贴板', '口令', '分享', 'clipboard', 'share'],
+      when: _notTv,
     )
     // ---- D6: General (Advanced) ----
     ..tier = SettingsTier.advanced

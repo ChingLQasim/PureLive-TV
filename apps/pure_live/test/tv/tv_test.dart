@@ -413,6 +413,8 @@ void main() {
           }
           expect(_focused, 'tab $id');
           await _press(tester, LogicalKeyboardKey.arrowDown);
+          expect(_buttonFocused(tester, '刷新'), isTrue);
+          await _press(tester, LogicalKeyboardKey.arrowRight);
           expect(_buttonFocused(tester, '搜索直播'), isTrue);
           await _press(tester, LogicalKeyboardKey.arrowUp);
           expect(_focused, 'tab $id');
@@ -1046,8 +1048,8 @@ void main() {
         expect(find.byKey(const ValueKey('tv-follow-divider')), findsNothing);
         final status = find.byType(TvStatusView);
         final action = find.descendant(of: status, matching: find.byType(TvButton));
-        expect(action, findsOneWidget);
-        final text = find.descendant(of: action, matching: find.byType(Text)).first;
+        expect(action, follows.isEmpty ? findsNWidgets(2) : findsOneWidget);
+        final text = find.descendant(of: action.first, matching: find.byType(Text)).first;
         Focus.of(tester.element(text)).requestFocus();
         await tester.pump(const Duration(seconds: 1));
         expect(_focused, isNot('tv menu favorites'));

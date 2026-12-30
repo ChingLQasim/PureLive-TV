@@ -23,7 +23,7 @@ LiveArea? knownRoomAreaReference(LiveRoom room) {
   LiveArea target({String type = '', String? key}) =>
       LiveArea(platform: room.platform, areaId: key ?? id, areaType: type, areaName: name);
   switch (room.platform) {
-    case SiteIds.douyu || SiteIds.huya || SiteIds.bilibili:
+    case SiteIds.douyu || SiteIds.huya:
       return _positive.hasMatch(id) ? target() : null;
     case SiteIds.douyin:
       final normalized = DouyinApi.normalizePartitionId(id);
@@ -36,6 +36,8 @@ LiveArea? knownRoomAreaReference(LiveRoom room) {
 bool _validReference(LiveArea area) {
   if (area.platform.isEmpty || area.areaId.isEmpty) return false;
   switch (area.platform) {
+    case SiteIds.bilibili:
+      return _positive.hasMatch(area.areaId) && _nonNegative.hasMatch(area.areaType.trim());
     case SiteIds.douyin:
       return DouyinApi.normalizePartitionId(area.areaId) != null;
     default:
@@ -106,9 +108,16 @@ LiveArea? _match(List<LiveArea> catalog, LiveRoom room, {required bool byName}) 
         ? name.isNotEmpty && (area.areaName.trim().toLowerCase() == name || area.shortName.trim().toLowerCase() == name)
         : raw != null && area.areaId == raw;
     if (!matches) continue;
-    candidates[jsonEncode([area.platform, '', area.areaId, area.shortName])] = area;
+    candidates[jsonEncode([
+          area.platform,
+          if (area.platform == SiteIds.bilibili) area.areaType else '',
+          area.areaId,
+          area.shortName,
+        ])] =
+        area;
   }
   return candidates.length == 1 ? candidates.values.single : null;
 }
 
 final RegExp _positive = RegExp(r'^[1-9][0-9]{0,23}$');
+final RegExp _nonNegative = RegExp(r'^(?:0|[1-9][0-9]{0,23})$');

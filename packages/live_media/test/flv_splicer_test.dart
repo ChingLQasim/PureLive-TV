@@ -110,4 +110,24 @@ void main() {
       expect(run.events.last, isA<SpliceEnded>());
     });
   });
+
+  test('clears a held old keyframe when an unaligned successor switches in so video does not freeze', () {
+    fakeAsync((async) {
+      final cdn = FakeCdn(flv: const SyntheticFlv(), cutAfter: const Duration(seconds: 300), timelineShift: -100000)
+        ..shiftFrom = 1
+        ..lagMs = 200;
+      final run = _Run(cdn);
+      async.elapse(const Duration(seconds: 270));
+      unawaited(run.splicer.cancel());
+      async.flushMicrotasks();
+
+      expect(run.switches, hasLength(1));
+      expect(run.switches.single.shifted, isTrue);
+      expect(run.switches.single.oldEnded, isFalse);
+      final out = run.output;
+      expect(out.videoMonotonic, isTrue);
+      expect(out.repeatedVideo, 0);
+      expect(out.maxVideoGap, 40, reason: 'stale held keyframe must not advance _lastVideo past the new timeline');
+    });
+  });
 }

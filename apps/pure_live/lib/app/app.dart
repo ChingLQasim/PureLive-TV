@@ -78,6 +78,8 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
 
   bool _mayOpenRoom() {
     if (!mounted || liveRouteObserver.openPopups.value != 0) return false;
+    final current = liveRouteObserver.topPage.value?.name;
+    if (current == null) return false;
     return const {
       RoutePath.kInitial,
       RoutePath.kLivePlay,
@@ -89,7 +91,7 @@ class _PureLiveAppState extends ConsumerState<PureLiveApp> with WidgetsBindingOb
       RoutePath.kSearch,
       RoutePath.kHistory,
       RoutePath.kToolbox,
-    }.contains(_router.routeInformationProvider.value.uri.path);
+    }.contains(current);
   }
 
   @override

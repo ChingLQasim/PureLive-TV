@@ -94,46 +94,75 @@ Future<void> showTvFollowBatchActions(
     );
     final raw = values?['text']?.trim() ?? '';
     if (!context.mounted || raw.isEmpty) return;
-    final seeds = parseFollowImport(utf8.encode(raw));
-    final imported = <LiveRoom>[
-      for (final seed in seeds)
-        if (seed.platform.isNotEmpty && seed.roomId.isNotEmpty)
-          LiveRoom(platform: seed.platform, roomId: seed.roomId, nick: seed.nick, title: seed.title),
-    ];
-    if (imported.isEmpty) {
-      AppNavigator.toast(i18n('follow_batch_unrecognized'));
-      return;
-    }
+    final sites = ref.read(sitesProvider);
+    final controller = FollowImportController(
+      store: store.follows,
+      links: LinkParser(sites, ref.read(appServicesProvider).http),
+      platforms: sites.ids.toSet(),
+    );
     try {
-      final result = await mergeFollowBatch(store.follows, imported);
-      if (context.mounted) {
+      await controller.load(utf8.encode(raw));
+      if (!context.mounted) return;
+      if (controller.errorKey case final err?) {
+        AppNavigator.toast(i18n(err));
+        return;
+      }
+      final existing = controller.rows.where((row) => row.state == FollowImportState.existing).length;
+      final duplicate = controller.rows.where((row) => row.state == FollowImportState.duplicate).length;
+      final failed = controller.rows
+          .where((row) => row.state == FollowImportState.failed || row.state == FollowImportState.needsPlatform)
+          .length;
+      if (controller.selected.isEmpty) {
+        if (existing > 0) {
+          AppNavigator.toast(
+            i18n(
+              'follow_batch_result',
+              args: {'added': '0', 'existing': '$existing', 'duplicates': '$duplicate', 'failed': '$failed'},
+            ),
+          );
+        } else {
+          AppNavigator.toast(i18n('follow_batch_unrecognized'));
+        }
+        return;
+      }
+      final result = await controller.commit();
+      if (!context.mounted) return;
+      if (result == null) {
+        AppNavigator.toast(i18n(controller.errorKey ?? 'follow_batch_write_failed'));
+      } else {
         AppNavigator.toast(
           i18n(
             'follow_batch_result',
             args: {
               'added': '${result.added}',
-              'existing': '${result.existing}',
-              'duplicates': '0',
-              'failed': '${result.invalid}',
+              'existing': '${existing + result.existing}',
+              'duplicates': '$duplicate',
+              'failed': '${failed + result.invalid}',
             },
           ),
         );
       }
-    } on Object {
-      if (context.mounted) AppNavigator.toast(i18n('follow_batch_write_failed'));
+    } finally {
+      controller.dispose();
     }
     return;
   }
   if (action == 'export' && bridge != null) {
-    final current = {for (final room in await store.follows.all()) room.identityKey: room};
-    if (!context.mounted) return;
-    final matched = [for (final room in snapshot) ?current[room.identityKey]];
-    if (matched.isEmpty) {
-      AppNavigator.toast(i18n('follow_batch_unrecognized'));
-      return;
+    try {
+      final current = {for (final room in await store.follows.all()) room.identityKey: room};
+      if (!context.mounted) return;
+      final matched = [for (final room in snapshot) ?current[room.identityKey]];
+      if (matched.isEmpty) {
+        AppNavigator.toast(i18n('follow_batch_unrecognized'));
+        return;
+      }
+      final payload = const JsonEncoder.withIndent('  ').convert(exportFollowBatch(matched));
+      await bridge.view(context, title: i18n('follow_batch_export'), text: payload);
+    } on FollowBatchException catch (error) {
+      if (context.mounted) AppNavigator.toast(i18n(error.key));
+    } on Object {
+      if (context.mounted) AppNavigator.toast(i18n('follow_batch_export_failed'));
     }
-    final payload = const JsonEncoder.withIndent('  ').convert(exportFollowBatch(matched));
-    await bridge.view(context, title: i18n('follow_batch_export'), text: payload);
     return;
   }
   const limits = FollowBatchLimits();

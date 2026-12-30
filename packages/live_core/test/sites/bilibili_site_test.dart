@@ -183,6 +183,10 @@ void main() {
                 'online': 85,
                 'title': 'New',
                 'uname': 'Example',
+                'area_v2_id': 86,
+                'area_v2_name': '英雄联盟',
+                'area_v2_parent_id': 2,
+                'area_v2_parent_name': '网游',
                 'live_time': 1793782000,
                 'keyframe': 'https://images.example.test/frame.jpg',
                 'cover_from_user': 'https://images.example.test/room.jpg',
@@ -223,6 +227,8 @@ void main() {
     expect(result[first.identityKey]?.title, 'New');
     expect(result[first.identityKey]?.cover, 'https://images.example.test/frame.jpg');
     expect(result[first.identityKey]?.isLiveNow, isTrue);
+    expect(result[first.identityKey]?.areaReference?.areaType, '2');
+    expect(result[first.identityKey]?.areaReference?.areaId, '86');
   });
 
   group('anonymous session', () {
@@ -600,6 +606,48 @@ void main() {
       await setup.site.resolvePlayUrls(detail: room, quality: qualities.first);
       expect(_count(setup.http, _gateway), 0);
     });
+
+    test(
+      'signed-in cookies with storedUid 0 still skip the guest gateway; stale storedUid without cookie uses it',
+      () async {
+        for (final cookie in ['buvid3=own; SESSDATA=s; DedeUserID=42', 'buvid3=own; SESSDATA=s']) {
+          final vault = MemoryCookieVault()..set('bilibili', cookie);
+          addTearDown(vault.dispose);
+          final setup = _setup(['S07-guest-qn0', 'S07-guest-qn10000'], cookies: vault, storedUid: () => 0);
+          final room = LiveRoom(platform: 'bilibili', roomId: '42062');
+          final qualities = await setup.site.getPlayQualities(detail: room);
+          await setup.site.resolvePlayUrls(detail: room, quality: qualities.first);
+          expect(_count(setup.http, _gateway), 0, reason: cookie);
+        }
+
+        final guestSetup = _setup(
+          ['S07-guest-qn0', 'S07-guest-qn10000'],
+          cookies: MemoryCookieVault(),
+          storedUid: () => 42,
+          script: {
+            _gateway: [
+              ReplaySample(
+                method: 'GET',
+                url: Uri.parse('https://api.live.bilibili.com$_gateway'),
+                status: 200,
+                bytes: utf8.encode(_blurayMaster),
+              ),
+              ReplaySample(
+                method: 'GET',
+                url: Uri.parse('https://api.live.bilibili.com$_gateway'),
+                status: 200,
+                bytes: utf8.encode(_blurayMaster),
+              ),
+            ],
+          },
+        );
+        final guestRoom = LiveRoom(platform: 'bilibili', roomId: '42062');
+        final guestQualities = await guestSetup.site.getPlayQualities(detail: guestRoom);
+        final resolved = await guestSetup.site.resolvePlayUrls(detail: guestRoom, quality: guestQualities.first);
+        expect(_count(guestSetup.http, _gateway), greaterThan(0));
+        expect(resolved.gateway, isTrue);
+      },
+    );
 
     test('a room opened by its short id plays by its long id', () async {
       final setup = _setup(['S06-short-id', 'S07-short-id-long']);

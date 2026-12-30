@@ -614,12 +614,29 @@ abstract final class DouyuApi {
         continue;
       }
       final hot = jsonString(row['hot']);
-      updates[room.identityKey] = room.copyWith(
-        cover: _douyuCover(row['roomCover']),
-        watching: hot,
-        popularity: hot,
-        notice: decodeHtmlEntities(jsonString(row['showDetail']) ?? ''),
+      final cover = _douyuCover(row['roomCover']);
+      final detail = jsonString(row['showDetail']);
+      updates[room.identityKey] = LiveRoom(
+        roomId: room.roomId,
+        platform: room.platform,
+        userId: room.userId,
+        link: room.link,
+        title: room.title,
+        nick: room.nick,
+        avatar: room.avatar,
+        cover: cover.isEmpty ? room.cover : cover,
+        area: room.area,
+        areaId: room.areaId,
+        areaReference: room.areaReference,
+        watching: hot ?? room.watching,
+        popularity: hot ?? room.popularity,
+        audienceMetricType: AudienceMetricType.popularity,
         liveStatus: state,
+        notice: detail == null ? room.notice : decodeHtmlEntities(detail),
+        introduction: room.introduction,
+        followers: room.followers,
+        tagIds: room.tagIds,
+        lastWatchedAt: room.lastWatchedAt,
       );
     }
     return updates;

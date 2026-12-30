@@ -158,13 +158,22 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
     _autoRefresh(false);
   }
 
+  void _closeDrawer({bool restoreFocus = true}) {
+    if (!_drawerOpen) return;
+    setState(() => _drawerOpen = false);
+    if (restoreFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_drawerOpen) tvFocusFirst(_actionsFocus);
+      });
+    }
+  }
+
   /// Back leaves the content or tag row first. The header and side menu
   /// keep the home's next levels, including its exit confirmation.
   bool _back() {
     if (!(_host?.isShown(TvPane.favorites) ?? false)) return false;
     if (_drawerOpen) {
-      setState(() => _drawerOpen = false);
-      tvFocusFirst(_actionsFocus);
+      _closeDrawer();
       return true;
     }
     if (!_bodyFocus.hasFocus &&
@@ -296,7 +305,25 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
         }
 
         void refresh() {
-          if (paged || _viewId != null) {
+          if (controller.rooms.isEmpty) {
+            unawaited(controller.refreshVisible(platform: _platform, tagId: _tag));
+          } else if (_viewId != null) {
+            if (!viewAvailable || view == null) return;
+            if (paged && _currentPage.isNotEmpty) {
+              unawaited(controller.refreshExact(_currentPage));
+            } else {
+              final targets = resolveFollowRefreshContext(
+                FollowRefreshContext(
+                  follows: controller.rooms,
+                  tags: tags,
+                  assignments: controller.assignments,
+                  views: controller.views,
+                ),
+                FollowRefreshScope.view(view.id, view.revision, platform: _platform == allPlatforms ? '' : _platform),
+              );
+              if (targets != null && targets.isNotEmpty) unawaited(controller.refreshExact(targets));
+            }
+          } else if (paged && _currentPage.isNotEmpty) {
             unawaited(controller.refreshExact(_currentPage));
           } else {
             unawaited(controller.refreshVisible(platform: _platform, tagId: _tag));
@@ -547,121 +574,122 @@ class _TvFavoritesPaneState extends ConsumerState<TvFavoritesPane> {
             ),
           ],
         );
-        if (!_drawerOpen) return mainContent;
         final drawerWidth = math.min(scale.px(360), MediaQuery.sizeOf(context).width * 0.42);
         return Stack(
           fit: StackFit.expand,
           children: [
-            ExcludeFocus(child: mainContent),
-            GestureDetector(
-              onTap: () => setState(() => _drawerOpen = false),
-              child: ColoredBox(color: palette.drawerScrim),
-            ),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: FocusScope(
-                autofocus: true,
-                child: Container(
-                  key: const ValueKey('tv-favorites-drawer'),
-                  width: drawerWidth,
-                  decoration: BoxDecoration(
-                    color: palette.drawerSurface,
-                    borderRadius: BorderRadius.circular(scale.px(TvRadius.group)),
-                    border: Border.all(color: palette.divider),
-                  ),
-                  padding: EdgeInsets.all(scale.px(20)),
-                  child: ListView(
-                    children: [
-                      Text(
-                        i18n('tv_favorites_filter_drawer'),
-                        style: scale.font(TvTextSize.heading, weight: FontWeight.w600, color: palette.text),
-                      ),
-                      SizedBox(height: scale.px(14)),
-                      TvSettingsGroup(
-                        children: [
-                          TvSettingsRow(
-                            id: 'fav-drawer-sort',
-                            icon: TvIcons.sort,
-                            title: i18n('room_list_sort'),
-                            autofocus: true,
-                            onTap: () => unawaited(
-                              showTvRoomListSort(
-                                context,
-                                store: controller.store,
-                                surface: RoomListSurface.favorites,
-                                rooms: () => _currentList,
-                                scopeIdentity: () => _scopeStamp,
+            ExcludeFocus(excluding: _drawerOpen, child: mainContent),
+            if (_drawerOpen) ...[
+              GestureDetector(
+                onTap: _closeDrawer,
+                child: ColoredBox(color: palette.drawerScrim),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: FocusScope(
+                  autofocus: true,
+                  child: Container(
+                    key: const ValueKey('tv-favorites-drawer'),
+                    width: drawerWidth,
+                    decoration: BoxDecoration(
+                      color: palette.drawerSurface,
+                      borderRadius: BorderRadius.circular(scale.px(TvRadius.group)),
+                      border: Border.all(color: palette.divider),
+                    ),
+                    padding: EdgeInsets.all(scale.px(20)),
+                    child: ListView(
+                      children: [
+                        Text(
+                          i18n('tv_favorites_filter_drawer'),
+                          style: scale.font(TvTextSize.heading, weight: FontWeight.w600, color: palette.text),
+                        ),
+                        SizedBox(height: scale.px(14)),
+                        TvSettingsGroup(
+                          children: [
+                            TvSettingsRow(
+                              id: 'fav-drawer-sort',
+                              icon: TvIcons.sort,
+                              title: i18n('room_list_sort'),
+                              autofocus: true,
+                              onTap: () => unawaited(
+                                showTvRoomListSort(
+                                  context,
+                                  store: controller.store,
+                                  surface: RoomListSurface.favorites,
+                                  rooms: () => _currentList,
+                                  scopeIdentity: () => _scopeStamp,
+                                ),
                               ),
                             ),
-                          ),
-                          TvSettingsRow(
-                            id: 'fav-drawer-platforms',
-                            icon: TvIcons.allPlatforms,
-                            title: i18n('favorite_platform_picker'),
-                            onTap: () => unawaited(_choosePlatform(platforms)),
-                          ),
-                          TvSettingsRow(
-                            id: 'fav-drawer-refresh',
-                            icon: AppIcons.refresh,
-                            title: i18n('tv_refresh'),
-                            onTap: () {
-                              setState(() => _drawerOpen = false);
-                              refresh();
-                            },
-                          ),
-                          TvSettingsRow(
-                            id: 'fav-drawer-sync-account',
-                            icon: AppIcons.deviceSync,
-                            title: i18n('follow_sync_platform'),
-                            onTap: () {
-                              setState(() => _drawerOpen = false);
-                              unawaited(_syncAccountFollows());
-                            },
-                          ),
-                          TvSettingsRow(
-                            id: 'fav-drawer-batch',
-                            icon: AppIcons.exportFile,
-                            title: i18n('follow_batch_title'),
-                            onTap: () =>
-                                unawaited(showTvFollowBatchActions(context, ref: ref, rooms: rooms, export: true)),
-                          ),
-                        ],
-                      ),
-                      Padding(
-                        padding: EdgeInsets.only(bottom: scale.px(12)),
-                        child: FavoriteRefreshToolsButton(
-                          key: const ValueKey('tv-favorite-refresh-tools'),
-                          controller: controller,
-                          currentPage: () => _currentPage,
-                          currentList: () => _currentList,
-                          resolveScope: (scope) => resolveFollowRefreshScope(ref.read(storeProvider), scope),
-                          platform: _platform == allPlatforms ? '' : _platform,
-                          group: _group.name,
-                          nativeTv: true,
-                          onViewSelected: (id) {
-                            setState(() {
-                              _viewId = id;
-                              _tag = allTags;
-                              _page = 1;
-                              _drawerOpen = false;
-                            });
-                            _autoRefresh(false);
-                          },
+                            TvSettingsRow(
+                              id: 'fav-drawer-platforms',
+                              icon: TvIcons.allPlatforms,
+                              title: i18n('favorite_platform_picker'),
+                              onTap: () => unawaited(_choosePlatform(platforms)),
+                            ),
+                            TvSettingsRow(
+                              id: 'fav-drawer-refresh',
+                              icon: AppIcons.refresh,
+                              title: i18n('tv_refresh'),
+                              onTap: () {
+                                _closeDrawer();
+                                refresh();
+                              },
+                            ),
+                            TvSettingsRow(
+                              id: 'fav-drawer-sync-account',
+                              icon: AppIcons.deviceSync,
+                              title: i18n('follow_sync_platform'),
+                              onTap: () {
+                                _closeDrawer();
+                                unawaited(_syncAccountFollows());
+                              },
+                            ),
+                            TvSettingsRow(
+                              id: 'fav-drawer-batch',
+                              icon: AppIcons.exportFile,
+                              title: i18n('follow_batch_title'),
+                              onTap: () =>
+                                  unawaited(showTvFollowBatchActions(context, ref: ref, rooms: rooms, export: true)),
+                            ),
+                          ],
                         ),
-                      ),
-                      TvButton(
-                        key: const ValueKey('tv-favorites-drawer-close'),
-                        label: i18n('close'),
-                        onTap: () {
-                          setState(() => _drawerOpen = false);
-                          tvFocusFirst(_actionsFocus);
-                        },
-                      ),
-                    ],
+                        Padding(
+                          padding: EdgeInsets.only(bottom: scale.px(12)),
+                          child: FavoriteRefreshToolsButton(
+                            key: const ValueKey('tv-favorite-refresh-tools'),
+                            controller: controller,
+                            currentPage: () => _currentPage,
+                            currentList: () => _currentList,
+                            resolveScope: (scope) => resolveFollowRefreshScope(ref.read(storeProvider), scope),
+                            platform: _platform == allPlatforms ? '' : _platform,
+                            group: _group.name,
+                            nativeTv: true,
+                            onViewSelected: (id) {
+                              setState(() {
+                                _viewId = id;
+                                _tag = allTags;
+                                _page = 1;
+                                _drawerOpen = false;
+                              });
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (mounted && !_drawerOpen) tvFocusFirst(_actionsFocus);
+                              });
+                              _autoRefresh(false);
+                            },
+                          ),
+                        ),
+                        TvButton(
+                          key: const ValueKey('tv-favorites-drawer-close'),
+                          label: i18n('close'),
+                          onTap: _closeDrawer,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ],
         );
       },

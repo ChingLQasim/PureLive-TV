@@ -10,6 +10,7 @@ import 'package:pure_live/features/account/bilibili_web_login.dart' show cookieH
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/in_app_web.dart';
+import 'package:pure_live/tv/settings/tv_settings_section_page.dart';
 
 /// A platform's own sign-in page in the app (K01.3): where it is, whose
 /// cookies make up the login, and which of them say someone signed in.
@@ -102,11 +103,21 @@ bool hasPlatformWebLogin(String platform) => InAppWeb.available && platformWebLo
 /// the user left without one. Tests replace it (there is no WebView).
 Future<String?> Function(BuildContext context, AccountPlatform platform) openPlatformWebLogin = _openWebLogin;
 
-Future<String?> _openWebLogin(BuildContext context, AccountPlatform platform) => Navigator.of(context).push<String>(
-  MaterialPageRoute(
-    builder: (_) => PlatformWebLoginView(platform: platform, login: platformWebLogins[platform.id]!),
-  ),
-);
+Future<String?> _openWebLogin(BuildContext context, AccountPlatform platform) {
+  final tv = SettingsRowStyle.tvOf(context);
+  return Navigator.of(context).push<String>(
+    MaterialPageRoute(
+      settings: RouteSettings(name: 'account-web-login-${platform.id}'),
+      builder: (routeContext) => wrapTvSettingsRoute(
+        routeContext,
+        title: i18n('account_web_login_title', args: {'name': platform.name}),
+        pageKey: ValueKey('tv-settings-page-web-login-${platform.id}'),
+        tv: tv,
+        child: PlatformWebLoginView(platform: platform, login: platformWebLogins[platform.id]!),
+      ),
+    ),
+  );
+}
 
 /// Reads the cookies of [domains] from the in-app browser in priority order,
 /// deduplicating by cookie name so earlier domains (such as `.sooplive.com`)
@@ -191,7 +202,12 @@ class _PlatformWebLoginViewState extends State<PlatformWebLoginView> {
   @override
   void initState() {
     super.initState();
-    _poll = Timer.periodic(const Duration(milliseconds: 1500), (_) => unawaited(_look(manual: false)));
+    unawaited(
+      _cleared.whenComplete(() {
+        if (!mounted || _done) return;
+        _poll = Timer.periodic(const Duration(milliseconds: 1500), (_) => unawaited(_look(manual: false)));
+      }),
+    );
   }
 
   @override
@@ -212,6 +228,8 @@ class _PlatformWebLoginViewState extends State<PlatformWebLoginView> {
 
   Future<void> _look({required bool manual}) async {
     if (_done) return;
+    await _cleared;
+    if (_done || !mounted) return;
     final cookies = await readWebCookies(widget.login.domains);
     if (_done || !mounted) return;
     final names = cookies.map((cookie) => cookie.name);

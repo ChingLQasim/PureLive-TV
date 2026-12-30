@@ -279,7 +279,12 @@ class _HuyaQrLoginViewState extends ConsumerState<HuyaQrLoginView> {
             child: TextButton.icon(
               key: const ValueKey('huya-qr-paste-cookie'),
               onPressed: () => unawaited(
-                openSettingsDestination<void>(context, RoutePath.kSettingsAccount, arguments: SiteIds.huya),
+                openSettingsDestination<void>(
+                  context,
+                  RoutePath.kSettingsAccount,
+                  arguments: SiteIds.huya,
+                  replace: true,
+                ),
               ),
               icon: const Icon(AppIcons.pasteText, size: 18),
               label: Text(i18n('account_paste_cookie')),

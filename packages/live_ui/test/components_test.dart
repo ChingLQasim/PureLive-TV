@@ -399,7 +399,13 @@ void main() {
       final png = base64Decode(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
       );
-      await tester.pumpWidget(_app(Center(child: QrCodeCard(imageBytes: png, size: 200, status: QrCodeStatus.ready))));
+      await tester.pumpWidget(
+        _app(
+          Center(
+            child: QrCodeCard(imageBytes: png, size: 200, status: QrCodeStatus.ready),
+          ),
+        ),
+      );
       await tester.pump();
       expect(tester.getRect(find.byKey(const ValueKey('qr-code-image'))).size, const Size(200, 200));
     });

@@ -2,11 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
-import 'package:pure_live/app/ui_mode.dart';
 import 'package:pure_live/features/account/account_page.dart';
 import 'package:pure_live/features/settings/data_tools.dart';
 import 'package:pure_live/features/settings/playback_tiles.dart';
@@ -225,11 +223,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     ),
   );
 
-  SettingsEnv _currentEnv() {
-    final tv = UiMode.parse(watchSetting(ref, Settings.uiMode))
-        .showsTv(television: ref.watch(televisionDeviceProvider));
-    return SettingsEnv.current(isTelevision: tv);
-  }
+  SettingsEnv _currentEnv() => SettingsEnv.current(isTelevision: SettingsRowStyle.tvOf(context));
 
   Widget _overviewBody({required bool twoPane, required SettingsCategory? selected}) {
     if (twoPane || _query.isEmpty) {

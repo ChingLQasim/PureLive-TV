@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:developer';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_net/live_net.dart';
 import 'package:live_store/live_store.dart';
@@ -20,6 +21,9 @@ import 'package:pure_live/shared/backup/backup_contents_dialog.dart';
 import 'package:pure_live/shared/backup/backup_data.dart';
 import 'package:pure_live/shared/backup/backup_files.dart';
 import 'package:pure_live/shared/backup/backup_preview_dialog.dart';
+import 'package:pure_live/tv/settings/tv_settings_section_page.dart';
+import 'package:pure_live/tv/settings/tv_settings_style.dart';
+import 'package:pure_live/tv/widgets/tv_focusable.dart';
 
 /// The HTTP client of the WebDAV calls (tests replace it).
 final Provider<LiveHttp> webDavHttpProvider = Provider<LiveHttp>((ref) => ref.watch(appServicesProvider).http);
@@ -392,7 +396,26 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
     }
   }
 
-  void _openHelp() => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const WebDavHelpPage()));
+  void _openHelp() {
+    final tv = SettingsRowStyle.tvOf(context);
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'webdav-help'),
+        builder: (routeContext) {
+          const page = WebDavHelpPage();
+          return tv
+              ? TvSettingsScaffold(
+                  title: i18n('webdav_help_tutorial'),
+                  pageKey: const ValueKey('tv-settings-page-webdav-help'),
+                  contentHasHeader: true,
+                  child: page,
+                )
+              : page;
+        },
+      ),
+    );
+  }
 
   Future<void> _openAutoBackup() async {
     await showWebDavAutoBackupDialog(context, store: _store);
@@ -405,8 +428,18 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
 
   /// Replaces the app's sole raw `Scaffold.endDrawer` (`ST-250`) with the
   /// canonical [AppDrawerPanel] server switcher sheet.
-  Future<void> _openServerSwitcher() =>
-      AppDrawerPanel.show<void>(context, barrierLabel: i18n('webdav_servers'), builder: _serverSwitcherPanel);
+  Future<void> _openServerSwitcher() {
+    final tv = SettingsRowStyle.tvOf(context);
+    if (tv) tvFocusFirstInRoute();
+    return AppDrawerPanel.show<void>(
+      context,
+      barrierLabel: i18n('webdav_servers'),
+      builder: (sheetContext) {
+        final panel = _serverSwitcherPanel(sheetContext, tv: tv);
+        return tv ? TvSettingsStyle(child: panel) : panel;
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -458,7 +491,7 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
               ),
             ],
             onSelected: (choice) => switch (choice) {
-              _Menu.uploadFollows => unawaited(_uploadChoices(BackupScope.follows)),
+              _Menu.uploadFollows => unawaited(_upload(BackupScope.follows)),
               _Menu.autoBackup => unawaited(_openAutoBackup()),
               _Menu.help => _openHelp(),
             },
@@ -679,7 +712,7 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
             entry: entry,
             enabled: !busy,
             onTap: () => _open(entry),
-            onMenu: (anchor) => unawaited(_fileMenu(anchor, entry)),
+            onMenu: (anchor) => _fileMenu(anchor, entry),
           );
         },
       ),
@@ -736,7 +769,7 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
     );
   }
 
-  Widget _serverSwitcherPanel(BuildContext sheetContext) {
+  Widget _serverSwitcherPanel(BuildContext sheetContext, {required bool tv}) {
     final configs = _configs ?? const <WebDavConfig>[];
     final colors = Theme.of(sheetContext).colorScheme;
     return PanelFrame(
@@ -749,47 +782,122 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
             first: true,
             children: [
               for (final config in configs)
-                SettingsRow(
-                  key: ValueKey('webdav-server-${config.name}'),
-                  icon: config.name == _current?.name ? AppIcons.webDavServerCurrent : AppIcons.webDavServer,
-                  title: config.name,
-                  subtitle: config.address,
-                  subtitleMaxLines: 1,
-                  selected: config.name == _current?.name,
-                  stackTrailing: false,
-                  enabled: _idle,
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    unawaited(_select(config));
-                  },
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
+                if (tv)
+                  Row(
+                    key: ValueKey('webdav-server-${config.name}'),
                     children: [
-                      IconButton(
-                        key: ValueKey('webdav-edit-${config.name}'),
-                        tooltip: i18n('webdav_edit_config', args: {'name': config.name}),
-                        icon: const Icon(AppIcons.edit, size: AppIconSizes.md),
-                        onPressed: _idle
-                            ? () {
-                                Navigator.of(sheetContext).pop();
-                                unawaited(_edit(existing: config));
-                              }
-                            : null,
+                      Expanded(
+                        child: TvFocusable(
+                          enabled: _idle,
+                          zoom: false,
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            unawaited(_select(config));
+                          },
+                          builder: (_, _) => ExcludeFocus(
+                            child: SettingsRow(
+                              icon: config.name == _current?.name
+                                  ? AppIcons.webDavServerCurrent
+                                  : AppIcons.webDavServer,
+                              title: config.name,
+                              subtitle: config.address,
+                              subtitleMaxLines: 1,
+                              selected: config.name == _current?.name,
+                              stackTrailing: false,
+                              enabled: _idle,
+                            ),
+                          ),
+                        ),
                       ),
-                      IconButton(
-                        key: ValueKey('webdav-remove-${config.name}'),
-                        tooltip: i18n('webdav_delete'),
-                        icon: Icon(AppIcons.delete, size: AppIconSizes.md, color: colors.error),
-                        onPressed: _idle
-                            ? () {
-                                Navigator.of(sheetContext).pop();
-                                unawaited(_removeConfig(config));
-                              }
-                            : null,
+                      TvFocusable(
+                        key: ValueKey('webdav-edit-${config.name}'),
+                        enabled: _idle,
+                        zoom: false,
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          unawaited(_edit(existing: config));
+                        },
+                        builder: (_, _) => Semantics(
+                          button: true,
+                          enabled: _idle,
+                          label: i18n('webdav_edit_config', args: {'name': config.name}),
+                          child: Tooltip(
+                            message: i18n('webdav_edit_config', args: {'name': config.name}),
+                            child: const SizedBox.square(
+                              dimension: 48,
+                              child: Icon(AppIcons.edit, size: AppIconSizes.md),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 8),
+                        child: TvFocusable(
+                          key: ValueKey('webdav-remove-${config.name}'),
+                          enabled: _idle,
+                          zoom: false,
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            unawaited(_removeConfig(config));
+                          },
+                          builder: (_, _) => Semantics(
+                            button: true,
+                            enabled: _idle,
+                            label: i18n('webdav_delete'),
+                            child: Tooltip(
+                              message: i18n('webdav_delete'),
+                              child: SizedBox.square(
+                                dimension: 48,
+                                child: Icon(AppIcons.delete, size: AppIconSizes.md, color: colors.error),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ],
+                  )
+                else
+                  SettingsRow(
+                    key: ValueKey('webdav-server-${config.name}'),
+                    icon: config.name == _current?.name ? AppIcons.webDavServerCurrent : AppIcons.webDavServer,
+                    title: config.name,
+                    subtitle: config.address,
+                    subtitleMaxLines: 1,
+                    selected: config.name == _current?.name,
+                    stackTrailing: false,
+                    enabled: _idle,
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      unawaited(_select(config));
+                    },
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          key: ValueKey('webdav-edit-${config.name}'),
+                          tooltip: i18n('webdav_edit_config', args: {'name': config.name}),
+                          icon: const Icon(AppIcons.edit, size: AppIconSizes.md),
+                          onPressed: _idle
+                              ? () {
+                                  Navigator.of(sheetContext).pop();
+                                  unawaited(_edit(existing: config));
+                                }
+                              : null,
+                        ),
+                        IconButton(
+                          key: ValueKey('webdav-remove-${config.name}'),
+                          tooltip: i18n('webdav_delete'),
+                          icon: Icon(AppIcons.delete, size: AppIconSizes.md, color: colors.error),
+                          onPressed: _idle
+                              ? () {
+                                  Navigator.of(sheetContext).pop();
+                                  unawaited(_removeConfig(config));
+                                }
+                              : null,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
               SettingsRow(
                 key: const ValueKey('webdav-add-server'),
                 icon: AppIcons.add,
@@ -816,7 +924,7 @@ class _EntryRow extends StatefulWidget {
   final WebDavEntry entry;
   final bool enabled;
   final VoidCallback onTap;
-  final void Function(BuildContext anchor) onMenu;
+  final Future<void> Function(BuildContext anchor) onMenu;
 
   @override
   State<_EntryRow> createState() => _EntryRowState();
@@ -824,22 +932,141 @@ class _EntryRow extends StatefulWidget {
 
 class _EntryRowState extends State<_EntryRow> {
   final GlobalKey _more = GlobalKey();
+  final FocusNode _rowFocus = FocusNode(debugLabel: 'webdav entry row');
+  final FocusNode _moreFocus = FocusNode(debugLabel: 'webdav entry more');
+  final Set<LogicalKeyboardKey> _openingKeys = {};
+  bool _menuOpen = false;
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_finishOpeningHold);
+    _rowFocus.dispose();
+    _moreFocus.dispose();
+    super.dispose();
+  }
+
+  KeyEventResult _finishOpeningHold(KeyEvent event) {
+    if (!_openingKeys.contains(event.logicalKey)) return KeyEventResult.ignored;
+    if (event is KeyUpEvent) _openingKeys.remove(event.logicalKey);
+    return KeyEventResult.handled;
+  }
 
   void _menu() {
+    unawaited(_openMenu());
+  }
+
+  Future<void> _openMenu() async {
     final anchor = _more.currentContext;
-    if (anchor != null && widget.enabled) widget.onMenu(anchor);
+    if (anchor == null || !widget.enabled || _menuOpen) return;
+    final tv = SettingsRowStyle.tvOf(context);
+    if (!tv) {
+      await widget.onMenu(anchor);
+      return;
+    }
+    final returnTo = _moreFocus.hasFocus ? _moreFocus : _rowFocus;
+    _menuOpen = true;
+    _openingKeys.addAll(HardwareKeyboard.instance.logicalKeysPressed.where(isTvConfirmKey));
+    FocusManager.instance.addEarlyKeyEventHandler(_finishOpeningHold);
+    try {
+      tvFocusFirstInRoute();
+      await widget.onMenu(anchor);
+    } finally {
+      FocusManager.instance.removeEarlyKeyEventHandler(_finishOpeningHold);
+      _openingKeys.clear();
+      _menuOpen = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !widget.enabled || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+        returnTo.requestFocus();
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final entry = widget.entry;
     final colors = Theme.of(context).colorScheme;
+    final tv = SettingsRowStyle.tvOf(context);
     final isBackup = !entry.isDir && entry.name.toLowerCase().startsWith('purelive');
     final info = [
       if (entry.modified case final time?) formatFileTime(time) else i18n('webdav_unknown_time'),
       if (!entry.isDir)
         if (entry.size case final size?) formatFileSize(size),
     ].join(' · ');
+    final leading = Icon(
+      entry.isDir
+          ? AppIcons.webDavFolder
+          : isBackup
+          ? AppIcons.webDavBackupFile
+          : AppIcons.webDavOtherFile,
+      color: colors.primary,
+      size: 28,
+    );
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(entry.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.textStyles.t15),
+        const SizedBox(height: 2),
+        Text(
+          info,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: context.textStyles.t12.tabular.copyWith(color: colors.onSurfaceVariant),
+        ),
+      ],
+    );
+    if (tv) {
+      final tvRow = Row(
+        children: [
+          Expanded(
+            child: TvFocusable(
+              focusNode: _rowFocus,
+              enabled: widget.enabled,
+              zoom: false,
+              onTap: widget.onTap,
+              onLongPress: _menu,
+              builder: (_, _) => Semantics(
+                button: true,
+                enabled: widget.enabled,
+                child: ExcludeFocus(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 4, 10),
+                    child: Row(
+                      children: [
+                        leading,
+                        const SizedBox(width: 16),
+                        Expanded(child: text),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 8),
+            child: TvFocusable(
+              key: _more,
+              focusNode: _moreFocus,
+              enabled: widget.enabled,
+              zoom: false,
+              onTap: _menu,
+              onLongPress: _menu,
+              builder: (_, _) => Semantics(
+                button: true,
+                enabled: widget.enabled,
+                label: i18n('webdav_more_actions'),
+                child: Tooltip(
+                  message: i18n('webdav_more_actions'),
+                  child: const SizedBox.square(dimension: 48, child: Icon(AppIcons.moreVertical)),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+      return widget.enabled ? tvRow : Opacity(opacity: 0.38, child: tvRow);
+    }
     final row = InkWell(
       onTap: widget.enabled ? widget.onTap : null,
       onLongPress: widget.enabled ? _menu : null,
@@ -848,32 +1075,9 @@ class _EntryRowState extends State<_EntryRow> {
         padding: const EdgeInsets.fromLTRB(16, 10, 4, 10),
         child: Row(
           children: [
-            Icon(
-              entry.isDir
-                  ? AppIcons.webDavFolder
-                  : isBackup
-                  ? AppIcons.webDavBackupFile
-                  : AppIcons.webDavOtherFile,
-              color: colors.primary,
-              size: 28,
-            ),
+            leading,
             const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(entry.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.textStyles.t15),
-                  const SizedBox(height: 2),
-                  Text(
-                    info,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.textStyles.t12.tabular.copyWith(color: colors.onSurfaceVariant),
-                  ),
-                ],
-              ),
-            ),
+            Expanded(child: text),
             IconButton(
               key: _more,
               tooltip: i18n('webdav_more_actions'),

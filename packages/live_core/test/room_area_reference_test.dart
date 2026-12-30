@@ -97,7 +97,7 @@ void main() {
     expect(observed.toJson().containsKey('areaReference'), isTrue);
   });
   test('retained numeric platforms resolve directly without network calls', () async {
-    for (final id in [SiteIds.bilibili, SiteIds.douyu, SiteIds.huya]) {
+    for (final id in [SiteIds.douyu, SiteIds.huya]) {
       final room = LiveRoom(platform: id, roomId: '123', areaId: '456', area: 'Game');
       final site = _Site(id, room: room);
       final target = await resolveRoomAreaReference(site: site, room: room);
@@ -105,6 +105,34 @@ void main() {
       expect(site.catalogCalls, 0);
       expect(site.detailCalls, 0);
     }
+  });
+  test('bilibili requires parent areaType and looks up catalog when missing or empty', () async {
+    const full = LiveArea(platform: SiteIds.bilibili, areaType: '2', areaId: '86', areaName: '英雄联盟', typeName: '网游');
+    final withRef = LiveRoom(platform: SiteIds.bilibili, roomId: '123', areaId: '86', areaReference: full);
+    final directSite = _Site(SiteIds.bilibili, room: withRef);
+    final direct = await resolveRoomAreaReference(site: directSite, room: withRef);
+    expect(direct!.areaId, '86');
+    expect(direct.areaType, '2');
+    expect(directSite.catalogCalls, 0);
+
+    final withoutParent = LiveRoom(
+      platform: SiteIds.bilibili,
+      roomId: '123',
+      areaId: '86',
+      area: '英雄联盟',
+      areaReference: const LiveArea(platform: SiteIds.bilibili, areaId: '86', areaName: '英雄联盟'),
+    );
+    final lookupSite = _Site(
+      SiteIds.bilibili,
+      room: withoutParent,
+      catalog: [
+        LiveCategory(id: '2', name: '网游', children: const [full]),
+      ],
+    );
+    final resolved = await resolveRoomAreaReference(site: lookupSite, room: withoutParent);
+    expect(resolved!.areaId, '86');
+    expect(resolved.areaType, '2');
+    expect(lookupSite.catalogCalls, 1);
   });
   test('a failed catalog is retryable and resolves by matching area name', () async {
     const page = LiveArea(platform: SiteIds.douyin, areaId: '777,1', areaName: 'Known name');

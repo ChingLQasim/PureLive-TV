@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -80,13 +81,28 @@ class TvFocusRegionState extends State<TvFocusRegion> {
     final key = event.logicalKey;
     if (widget.horizontal && (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight)) {
       final nodes = ReadingOrderTraversalPolicy.sort(
-        _region.traversalDescendants.where((node) => node is! FocusScopeNode && node.context != null),
+        _region.traversalDescendants.where(
+          (node) => node is! FocusScopeNode && node.context != null && node.context!.mounted && node.canRequestFocus,
+        ),
       ).toList();
       final index = nodes.indexWhere((node) => node.hasPrimaryFocus);
       final rtl = Directionality.of(context) == TextDirection.rtl;
       final next = index + ((key == LogicalKeyboardKey.arrowRight) != rtl ? 1 : -1);
       if (index >= 0 && next >= 0 && next < nodes.length) {
-        nodes[next].requestFocus();
+        final target = nodes[next]..requestFocus();
+        final targetContext = target.context;
+        if (targetContext != null && targetContext.mounted) {
+          final scrollable = Scrollable.maybeOf(targetContext, axis: Axis.horizontal);
+          final object = targetContext.findRenderObject();
+          final viewport = object != null && object.attached ? RenderAbstractViewport.maybeOf(object) : null;
+          if (scrollable != null && viewport != null && scrollable.position.hasViewportDimension) {
+            final start = viewport.getOffsetToReveal(object!, 0, axis: Axis.horizontal).offset;
+            final policy = start < scrollable.position.pixels
+                ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+                : ScrollPositionAlignmentPolicy.keepVisibleAtEnd;
+            Scrollable.ensureVisible(targetContext, alignmentPolicy: policy).ignore();
+          }
+        }
         return KeyEventResult.handled;
       }
       final boundary = key == LogicalKeyboardKey.arrowLeft ? widget.onLeft : widget.onRight;

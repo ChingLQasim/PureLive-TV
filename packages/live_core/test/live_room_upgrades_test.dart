@@ -418,4 +418,26 @@ void main() {
       }
     });
   });
+
+  test('copyWith and mergeFrom clear stale startedAt/restriction when moving off-air', () {
+    final start = DateTime.utc(2026, 12, 1, 8);
+    final live = LiveRoom(
+      platform: SiteIds.douyu,
+      roomId: '100',
+      liveStatus: LiveStatus.live,
+      startedAt: start,
+      restriction: LiveRestriction.paid,
+    );
+    final copiedOffline = live.copyWith(liveStatus: LiveStatus.offline);
+    expect(copiedOffline.startedAt, isNull);
+    expect(copiedOffline.restriction, isNull);
+
+    final pending = live.copyWith(liveStatus: LiveStatus.unknown);
+    expect(pending.startedAt, start);
+    final mergedOffline = pending.mergeFrom(
+      LiveRoom(platform: SiteIds.douyu, roomId: '100', liveStatus: LiveStatus.offline),
+    );
+    expect(mergedOffline.startedAt, isNull);
+    expect(mergedOffline.restriction, isNull);
+  });
 }

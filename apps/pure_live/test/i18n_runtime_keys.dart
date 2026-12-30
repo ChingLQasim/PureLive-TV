@@ -228,6 +228,10 @@ const notTranslationKeyTemplates = {
 /// key that loses its last use must be added here (or deleted with the
 /// maintainer's consent, D-024); one that is used again must leave.
 const keptUnusedKeys = {
+  // Retired dead actions/cards after Android TV audit.
+  'backup_cloud_retired',
+  'backup_cloud_retired_desc',
+  'input_link_play',
   // v6.0 Wave 3: retired dead/duplicate settings rows, superseded group headers & TV push dialog (D-024).
   'github_official_source_title',
   'github_official_source_desc',

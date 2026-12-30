@@ -242,10 +242,14 @@ final class BilibiliSite extends LiveSite
 
   static Map<String, String> _headers(String cookie) => BilibiliApi.apiHeaders(cookie);
 
-  static String? _cookieField(String cookie, String name) {
-    final value = RegExp('(?:^|;)\\s*$name=([^;]*)').firstMatch(cookie)?.group(1)?.trim();
+  static String? _cookieField(String cookie, String name, {bool caseSensitive = true}) {
+    final value = RegExp('(?:^|;)\\s*$name=([^;]*)', caseSensitive: caseSensitive).firstMatch(cookie)?.group(1)?.trim();
     return value == null || value.isEmpty ? null : value;
   }
+
+  bool _isSignedIn(_Session session) =>
+      BilibiliApi.danmakuUid(cookie: session.login, storedUid: _uid(session)) > 0 ||
+      _cookieField(session.login, 'SESSDATA', caseSensitive: false) != null;
 
   String _longId(LiveRoom room) => switch (room.data) {
     final BilibiliRoomData data => data.longId,
@@ -499,6 +503,12 @@ final class BilibiliSite extends LiveSite
             : normalizeImageUrl(row['cover_from_user']),
         area: jsonString(row['area_v2_name']),
         areaId: jsonString(row['area_v2_id']),
+        areaReference: BilibiliApi.roomAreaReference(
+          areaId: row['area_v2_id'] ?? row['area_id'],
+          parentAreaId: row['area_v2_parent_id'] ?? row['parent_area_id'],
+          areaName: row['area_v2_name'] ?? row['area_name'],
+          parentAreaName: row['area_v2_parent_name'] ?? row['parent_area_name'],
+        ),
         liveStatus: state == 1 ? LiveStatus.live : LiveStatus.offline,
         audienceMetricType: AudienceMetricType.popularity,
         popularity: heat == null || heat < 0 ? '' : '$heat',
@@ -577,7 +587,7 @@ final class BilibiliSite extends LiveSite
     final preferRaw = _preferRaw();
     final extraCodecs = _additionalCodecs();
     final requested = jsonInt(quality.data);
-    final guestGateway = _uid(session) == 0 && requested != null && requested >= BilibiliApi.bluRayQn;
+    final guestGateway = !_isSignedIn(session) && requested != null && requested >= BilibiliApi.bluRayQn;
     // This supported public request is mandatory; all discovery below is optional.
     final play = await _play(longId, quality.data);
     _checkPlaybackSession(session);

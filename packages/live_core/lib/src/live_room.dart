@@ -623,8 +623,13 @@ final class LiveRoom {
     String? preferNullable(String? incoming, String? current) =>
         incoming == null || incoming.trim().isEmpty ? current : incoming;
     final given = incoming.audienceMetricType;
+    final incomingOffAir = switch (incoming.liveStatus) {
+      LiveStatus.offline || LiveStatus.banned || LiveStatus.carousel => true,
+      _ => false,
+    };
     final sameState = switch ((liveStatus, incoming.liveStatus)) {
-      (_, null || LiveStatus.unknown) || (null || LiveStatus.unknown, _) => true,
+      (_, null || LiveStatus.unknown) => true,
+      (null || LiveStatus.unknown, _) => !incomingOffAir,
       (final current, final next) => current == next,
     };
     // A light refresh can remain live while naming a different movie. A
@@ -761,8 +766,18 @@ final class LiveRoom {
     int? lastWatchedAt,
     List<String>? tagIds,
   }) {
-    final nextBroadcast = _publicBroadcastId(broadcastId) ?? this.broadcastId;
-    final sameBroadcast = nextBroadcast == this.broadcastId;
+    final nextOffAir = switch (liveStatus) {
+      LiveStatus.offline || LiveStatus.banned || LiveStatus.carousel => true,
+      _ => false,
+    };
+    final sameState = switch ((this.liveStatus, liveStatus)) {
+      (_, null || LiveStatus.unknown) => true,
+      (null || LiveStatus.unknown, _) => !nextOffAir,
+      (final current, final next) => current == next,
+    };
+    final incomingBroadcast = _publicBroadcastId(broadcastId);
+    final sameBroadcast = sameState && (incomingBroadcast == null || incomingBroadcast == this.broadcastId);
+    final nextBroadcast = incomingBroadcast ?? (sameBroadcast ? this.broadcastId : null);
     final nextAreaId = _areaToken(areaId);
     final givenArea = _boundArea(areaReference, platform);
     final changedArea =
@@ -801,7 +816,7 @@ final class LiveRoom {
       liveStatus: liveStatus ?? this.liveStatus,
       startedAt: startedAt ?? (sameBroadcast ? this.startedAt : null),
       broadcastId: nextBroadcast,
-      restriction: restriction ?? (this.broadcastId == null || sameBroadcast ? this.restriction : null),
+      restriction: restriction ?? (sameState && (this.broadcastId == null || sameBroadcast) ? this.restriction : null),
       introduction: introduction ?? this.introduction,
       notice: notice ?? this.notice,
       broadcastInfo: broadcastInfo ?? (sameBroadcast ? this.broadcastInfo : null),

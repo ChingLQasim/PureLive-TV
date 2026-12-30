@@ -265,7 +265,12 @@ class _BilibiliQrLoginViewState extends ConsumerState<BilibiliQrLoginView> {
                 onChanged: (mode) {
                   if (mode == BilibiliLoginMode.cookie) {
                     unawaited(
-                      openSettingsDestination<void>(context, RoutePath.kSettingsAccount, arguments: SiteIds.bilibili),
+                      openSettingsDestination<void>(
+                        context,
+                        RoutePath.kSettingsAccount,
+                        arguments: SiteIds.bilibili,
+                        replace: true,
+                      ),
                     );
                   }
                 },
@@ -311,7 +316,12 @@ class _BilibiliQrLoginViewState extends ConsumerState<BilibiliQrLoginView> {
               TextButton.icon(
                 key: const ValueKey('bilibili-qr-paste-cookie'),
                 onPressed: () => unawaited(
-                  openSettingsDestination<void>(context, RoutePath.kSettingsAccount, arguments: SiteIds.bilibili),
+                  openSettingsDestination<void>(
+                    context,
+                    RoutePath.kSettingsAccount,
+                    arguments: SiteIds.bilibili,
+                    replace: true,
+                  ),
                 ),
                 icon: const Icon(AppIcons.pasteText, size: 18),
                 label: Text(i18n('account_paste_cookie')),

@@ -10,6 +10,7 @@ import 'package:pure_live/features/settings/settings_model.dart';
 import 'package:pure_live/features/settings/settings_section_view.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/settings/settings_content_navigation.dart';
+import 'package:pure_live/tv/settings/tv_settings_section_page.dart';
 
 export 'package:live_ui/live_ui.dart' show SettingsPane;
 
@@ -569,7 +570,19 @@ class SettingLinkTile extends ConsumerWidget {
         if (subpage case final subpage?) {
           unawaited(openSettingsSubpage(context, subpage));
         } else if (page case final page?) {
-          Navigator.of(context).push(MaterialPageRoute<void>(builder: page));
+          final tv = SettingsRowStyle.tvOf(context);
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              settings: RouteSettings(name: 'settings-link-${entry.id}'),
+              builder: (routeContext) => wrapTvSettingsRoute(
+                routeContext,
+                title: entry.titleText,
+                pageKey: ValueKey('tv-settings-page-link-${entry.id}'),
+                tv: tv,
+                child: page(routeContext),
+              ),
+            ),
+          );
         } else {
           unawaited(openSettingsDestination<void>(context, route!, arguments: routeArguments));
         }
@@ -579,12 +592,21 @@ class SettingLinkTile extends ConsumerWidget {
 }
 
 /// Opens [subpage], with the row [highlight] (an entry id) highlighted.
-Future<void> openSettingsSubpage(BuildContext context, SettingsSubpage subpage, {String? highlight}) =>
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SettingsSubpagePage(subpage: subpage, highlight: highlight),
+Future<void> openSettingsSubpage(BuildContext context, SettingsSubpage subpage, {String? highlight}) {
+  final tv = SettingsRowStyle.tvOf(context);
+  return Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      settings: RouteSettings(name: 'settings-subpage-${subpage.name}'),
+      builder: (routeContext) => wrapTvSettingsRoute(
+        routeContext,
+        title: i18n(subpage.titleKey),
+        pageKey: ValueKey('tv-settings-page-subpage-${subpage.name}'),
+        tv: tv,
+        child: SettingsSubpagePage(subpage: subpage, highlight: highlight),
       ),
-    );
+    ),
+  );
+}
 
 /// A row that runs [onTap] (clear the cache, reset), with a spinner while
 /// [busy].

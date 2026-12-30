@@ -59,6 +59,7 @@ void _addSourcesAndRefresh(_Catalog c) {
       desc: 'settings_twitch_languages_desc',
       settings: [Settings.twitchLanguages],
       keywords: ['Twitch', '语言', 'language'],
+      when: _notTv,
       searchIcon: AppIcons.settingsTwitchLanguages,
     )
     // ---- Group 3: audience subpage (re-homed from Video, ST-104, ST-120..ST-121) ----
@@ -147,7 +148,7 @@ void _addSourcesAndRefresh(_Catalog c) {
       desc: 'live_alert_desc',
       settings: [Settings.liveAlertEnabled],
       keywords: ['开播', '提醒', '通知', 'notification'],
-      when: _android,
+      when: _androidNonTv,
       searchIcon: AppIcons.settingsLiveAlert,
     )
     ..add(
@@ -157,7 +158,7 @@ void _addSourcesAndRefresh(_Catalog c) {
       desc: 'live_alert_tags_desc',
       settings: [Settings.liveAlertTagIds, Settings.liveAlertRoomKeys],
       keywords: ['开播', '提醒', '标签', 'tag'],
-      when: _android,
+      when: _androidNonTv,
       searchIcon: AppIcons.tag,
     )
     // ---- D2: refresh triggers, concurrency, covers (Advanced, distinct icons ST-064..ST-077) ----
@@ -226,7 +227,7 @@ void _addSourcesAndRefresh(_Catalog c) {
       desc: 'live_alert_background_desc',
       enabledBy: Settings.liveAlertEnabled,
       keywords: ['开播', '提醒', '后台', 'background'],
-      when: _android,
+      when: _androidNonTv,
     )
     ..group = 'settings_group_covers'
     ..toggle(

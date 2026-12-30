@@ -252,53 +252,56 @@ class _TvRoomSettingsPanelState extends State<TvRoomSettingsPanel> {
         }
         return KeyEventResult.ignored;
       },
-      child: FocusTraversalGroup(
-        child: Container(
-          key: const ValueKey('tv-room-settings'),
-          width: drawerWidth,
-          color: palette.drawerSurface,
-          padding: EdgeInsets.fromLTRB(
-            scale.px(20),
-            scale.px(TvOverscan.vertical),
-            scale.px(20),
-            scale.px(TvOverscan.vertical),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                i18n('tv_play_settings'),
-                style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
-              ),
-              SizedBox(height: scale.px(12)),
-              TvTabBar(
-                key: _tabs,
-                small: true,
-                tabs: [for (final tab in tabs) TvTab(id: tab.name, label: i18n(tab.labelKey))],
-                selected: tabs.indexOf(_tab),
-                onSelect: (index) => setState(() => _tab = tabs[index]),
-                onDown: () => tvFocusFirst(_bodyFocus),
-              ),
-              SizedBox(height: scale.px(8)),
-              Expanded(
-                child: Focus(
-                  focusNode: _bodyFocus,
-                  canRequestFocus: false,
-                  skipTraversal: true,
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: KeyedSubtree(key: ValueKey('tv-room-settings-${_tab.name}'), child: _content()),
+      child: FocusScope(
+        autofocus: true,
+        child: FocusTraversalGroup(
+          child: Container(
+            key: const ValueKey('tv-room-settings'),
+            width: drawerWidth,
+            color: palette.drawerSurface,
+            padding: EdgeInsets.fromLTRB(
+              scale.px(20),
+              scale.px(TvOverscan.vertical),
+              scale.px(20),
+              scale.px(TvOverscan.vertical),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  i18n('tv_play_settings'),
+                  style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
+                ),
+                SizedBox(height: scale.px(12)),
+                TvTabBar(
+                  key: _tabs,
+                  small: true,
+                  tabs: [for (final tab in tabs) TvTab(id: tab.name, label: i18n(tab.labelKey))],
+                  selected: tabs.indexOf(_tab),
+                  onSelect: (index) => setState(() => _tab = tabs[index]),
+                  onDown: () => tvFocusFirst(_bodyFocus),
+                ),
+                SizedBox(height: scale.px(8)),
+                Expanded(
+                  child: Focus(
+                    focusNode: _bodyFocus,
+                    canRequestFocus: false,
+                    skipTraversal: true,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: KeyedSubtree(key: ValueKey('tv-room-settings-${_tab.name}'), child: _content()),
+                    ),
                   ),
                 ),
-              ),
-              Padding(
-                padding: EdgeInsets.only(top: scale.px(8)),
-                child: Text(
-                  i18n('tv_play_settings_hint'),
-                  style: scale.font(TvTextSize.small, color: palette.textSecondary),
+                Padding(
+                  padding: EdgeInsets.only(top: scale.px(8)),
+                  child: Text(
+                    i18n('tv_play_settings_hint'),
+                    style: scale.font(TvTextSize.small, color: palette.textSecondary),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

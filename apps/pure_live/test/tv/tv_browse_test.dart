@@ -80,13 +80,16 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump(const Duration(seconds: 1));
-      final search = find.widgetWithText(TvButton, '搜索直播');
-      expect(FocusManager.instance.primaryFocus?.context, isNotNull);
       expect(
-        Focus.of(tester.element(find.text('搜索直播'))).hasFocus,
+        Focus.of(tester.element(find.text('刷新'))).hasFocus,
         isTrue,
         reason: 'Down follows the content region, independent of tab X coordinate',
       );
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump(const Duration(seconds: 1));
+      final search = find.widgetWithText(TvButton, '搜索直播');
+      expect(FocusManager.instance.primaryFocus?.context, isNotNull);
+      expect(Focus.of(tester.element(find.text('搜索直播'))).hasFocus, isTrue);
       expect(search, findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await tester.pump(const Duration(seconds: 1));

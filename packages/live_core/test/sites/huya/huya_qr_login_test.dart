@@ -103,7 +103,11 @@ void main() {
         () => HuyaApi.qrPoll(
           jsonEncode({
             'returnCode': 0,
-            'data': {'stage': 99, 'biztoken': 'secret-tok', 'domainUrlList': ['https://www.huya.com/?ticket=secret-1']},
+            'data': {
+              'stage': 99,
+              'biztoken': 'secret-tok',
+              'domainUrlList': ['https://www.huya.com/?ticket=secret-1'],
+            },
           }),
         ),
         throwsA(
@@ -123,10 +127,7 @@ void main() {
         ),
         throwsA(isA<ApiChanged>().having((e) => e.toString(), 'message', isNot(contains('secret-qrid-body')))),
       );
-      for (final raw in [
-        '{"data":{"biztoken":"secret-trunc-tok"',
-        '["secret-array-tok"]',
-      ]) {
+      for (final raw in ['{"data":{"biztoken":"secret-trunc-tok"', '["secret-array-tok"]']) {
         expect(
           () => HuyaApi.qrPoll(raw),
           throwsA(
@@ -138,10 +139,7 @@ void main() {
           ),
         );
       }
-      for (final raw in [
-        '{"data":{"qrId":"secret-trunc-qr"',
-        '["secret-array-qr"]',
-      ]) {
+      for (final raw in ['{"data":{"qrId":"secret-trunc-qr"', '["secret-array-qr"]']) {
         expect(
           () => HuyaApi.qrId(raw),
           throwsA(
@@ -158,10 +156,7 @@ void main() {
     test('mergeSetCookies honors deleted/empty/Max-Age=0/past Expires and blocks fallback resurrection', () {
       final now = DateTime.utc(2026, 12, 24);
       final removed = HuyaApi.mergeSetCookies(
-        [
-          'udb_biztoken=deleted; Max-Age=0; Path=/',
-          'a=gone; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/',
-        ],
+        ['udb_biztoken=deleted; Max-Age=0; Path=/', 'a=gone; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/'],
         existing: 'a=1; b=2; udb_biztoken=old',
         fallbackUid: '9988',
         fallbackBiztoken: 'should-not-resurrect',
@@ -411,10 +406,7 @@ void main() {
               'returnCode': 0,
               'data': {
                 'stage': 2,
-                'domainUrlList': [
-                  'https://www.huya.com/h1',
-                  'https://www.huya.com/second-url',
-                ],
+                'domainUrlList': ['https://www.huya.com/h1', 'https://www.huya.com/second-url'],
               },
             },
             setCookie: const ['udb_biztoken=bt-1; Domain=.huya.com; Path=/'],

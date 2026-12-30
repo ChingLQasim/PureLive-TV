@@ -202,11 +202,7 @@ class _SettingsCategoryPageState extends ConsumerState<SettingsCategoryPage> {
     });
   }
 
-  SettingsEnv _env() {
-    final tv = UiMode.parse(watchSetting(ref, Settings.uiMode))
-        .showsTv(television: ref.watch(televisionDeviceProvider));
-    return SettingsEnv.current(isTelevision: tv);
-  }
+  SettingsEnv _env() => SettingsEnv.current(isTelevision: SettingsRowStyle.tvOf(context));
 
   @override
   Widget build(BuildContext context) {

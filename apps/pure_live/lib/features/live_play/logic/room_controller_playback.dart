@@ -81,7 +81,8 @@ extension _RoomPlaybackOps on LiveRoomController {
 
   Future<void> _stopStream() async {
     _qualityScope.cancel();
-    _chatConnection = ChatConnection.idle;
+    ++_danmakuEpoch;
+    _setChat(ChatConnection.idle);
     unawaited(danmaku.close());
     _clearSuperChats();
     if (session.state.status != PlaybackStatus.idle) await session.stop();

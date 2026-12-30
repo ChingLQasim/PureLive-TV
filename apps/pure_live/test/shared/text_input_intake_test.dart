@@ -195,11 +195,12 @@ void main() {
 
     expect(find.byKey(const ValueKey('text-input-actions')), findsOneWidget);
     expect(find.byType(AppModalDialog), findsOneWidget);
-    expect(find.byType(DialogOptionRow), findsNWidgets(3));
+    expect(find.byType(DialogOptionRow), findsNWidgets(2));
+    expect(find.byKey(const ValueKey('text-input-action-play')), findsNothing);
     expect(find.byType(ListTile), findsNothing);
-    // 2 hairline dividers between the 3 rows (plus AppModalDialog section dividers).
+    // 1 hairline divider between the 2 rows (plus AppModalDialog section dividers).
     final rowDividers = find.byWidgetPredicate((w) => w is Divider && w.key == null);
-    expect(rowDividers, findsNWidgets(2));
+    expect(rowDividers, findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('text-input-action-browser')));
     await tester.pumpAndSettle();
