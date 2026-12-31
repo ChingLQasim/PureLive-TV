@@ -70,7 +70,7 @@ extension _RoomLifecycleOps on LiveRoomController {
     for (final setting in _filterSettings) {
       _subscriptions.add(store.settings.watch(setting).skip(1).listen((_) => unawaited(_reloadFilter())));
     }
-    for (final setting in [Settings.enableDanmakuDisplay, Settings.enablePipDanmaku]) {
+    for (final setting in [Settings.enableDanmakuDisplay, Settings.hideDanmaku]) {
       _subscriptions.add(store.settings.watch(setting).skip(1).listen((_) => unawaited(_syncDanmaku())));
     }
     // A08.6 c3: the settings page changes it for the rooms already open.

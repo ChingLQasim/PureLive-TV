@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pure_live/app/image_cache.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/backup/backup_page.dart';
+import 'package:pure_live/features/backup/file_browser.dart';
 import 'package:pure_live/features/settings/data_tools.dart';
 import 'package:pure_live/features/settings/font_manager_page.dart';
 import 'package:pure_live/i18n/i18n.dart';
@@ -106,16 +107,21 @@ Future<LocalFontSelection?> pickLocalFont() async {
 /// Picks a backup file to restore or a backup folder.
 Future<String?> pickBackupPath(BuildContext context, {required String initial, required bool pickFile}) async {
   final start = Directory(initial).existsSync() ? initial : null;
-  if (!pickFile) {
-    return await _pickDirectory(i18n('backup_directory'), initialDirectory: start);
+  try {
+    if (!pickFile) {
+      return await _pickDirectory(i18n('backup_directory'), initialDirectory: start);
+    }
+    final file = await FilePicker.pickFile(
+      dialogTitle: i18n('recover_backup'),
+      initialDirectory: start,
+      type: Platform.isAndroid ? FileType.any : FileType.custom,
+      allowedExtensions: Platform.isAndroid ? null : const ['gz', 'txt', 'json'],
+    );
+    return file?.path;
+  } on Object {
+    if (!context.mounted) return null;
+    return await showFileBrowser(context, initial: initial, pickFile: pickFile);
   }
-  final file = await FilePicker.pickFile(
-    dialogTitle: i18n('recover_backup'),
-    initialDirectory: start,
-    type: Platform.isAndroid ? FileType.any : FileType.custom,
-    allowedExtensions: Platform.isAndroid ? null : const ['txt', 'json'],
-  );
-  return file?.path;
 }
 
 Future<String?> _pickDirectory(String title, {String? initialDirectory}) async {

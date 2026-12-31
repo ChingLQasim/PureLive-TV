@@ -20,7 +20,8 @@ final class _Cdn {
   }
 
   final HttpServer server;
-  final Map<String, ({String query, String? cookie})> requests = {};
+  final Map<String, ({String query, String? cookie, String? auth, String? stale})> requests = {};
+  bool failRenew2Master = false;
 
   String base(String path) => 'http://127.0.0.1:${server.port}$path';
 
@@ -35,7 +36,12 @@ final class _Cdn {
 
   Future<void> _serve(HttpRequest request) async {
     final path = request.uri.path;
-    requests[path] = (query: request.uri.query, cookie: request.headers.value('cookie'));
+    requests[path] = (
+      query: request.uri.query,
+      cookie: request.headers.value('cookie'),
+      auth: request.headers.value('authorization'),
+      stale: request.headers.value('x-stale-header'),
+    );
     final response = request.response;
     switch (path) {
       case '/tc/hls/media.m3u8':
@@ -45,7 +51,13 @@ final class _Cdn {
       case '/tc/hls/seg/1.ts':
         if (request.headers.value('cookie') != 'lvhls_ssid_1=abc') response.statusCode = HttpStatus.forbidden;
         response.add(segment);
-      case '/token/master.m3u8' || '/renew/1/master.m3u8' || '/renew/2/master.m3u8':
+      case '/renew/2/master.m3u8' when failRenew2Master:
+        response.statusCode = HttpStatus.forbidden;
+      case '/renew/1/master.m3u8':
+        response
+          ..headers.add(HttpHeaders.setCookieHeader, 'sid=keep; Path=/renew/; Max-Age=600')
+          ..write('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nv/media.m3u8\n');
+      case '/token/master.m3u8' || '/renew/2/master.m3u8':
         response.write('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nv/media.m3u8\n');
       case '/token/v/media.m3u8' || '/renew/1/v/media.m3u8' || '/renew/2/v/media.m3u8':
         response.write('#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\n1.ts\n');
@@ -116,17 +128,85 @@ void main() {
   test('a renewed cutting lease points the playlists the engine knows at the new URLs', () async {
     final lease = PlayLease(refreshAt: DateTime.now().add(const Duration(hours: 1)), cutsConnection: true);
     final input = relay.openHls(
-      LivePlayLine(cdn.base('/renew/1/master.m3u8'), format: StreamFormat.hls, lease: lease),
+      LivePlayLine(
+        cdn.base('/renew/1/master.m3u8'),
+        format: StreamFormat.hls,
+        lease: lease,
+        headers: const {'authorization': 'Bearer old', 'cookie': 'tok=old', 'x-stale-header': 'drop-me'},
+      ),
       site: 'chzzk',
-      renew: (current) async => LivePlayLine(cdn.base('/renew/2/master.m3u8'), format: StreamFormat.hls, lease: lease),
+      renew: (current) async => LivePlayLine(
+        cdn.base('/renew/2/master.m3u8'),
+        format: StreamFormat.hls,
+        lease: lease,
+        headers: const {'authorization': 'Bearer fresh', 'cookie': 'tok=fresh'},
+      ),
     );
     final child = _lastUri(await _text(input.uri));
     await _text(child);
     expect(cdn.requests.keys, contains('/renew/1/v/media.m3u8'));
     expect(await input.renewNow(), isTrue);
+    final masterReq = cdn.requests['/renew/2/master.m3u8']!;
+    expect(masterReq.auth, 'Bearer fresh');
+    final cookies = masterReq.cookie!.split(';').map((s) => s.trim()).toSet();
+    expect(cookies, containsAll(['sid=keep', 'tok=fresh']));
+    expect(masterReq.stale, isNull);
     await _text(child);
     expect(cdn.requests.keys, contains('/renew/2/v/media.m3u8'));
     expect(input.line.url, endsWith('/renew/2/master.m3u8'));
+  });
+
+  test('recipe.cookies and same-origin Set-Cookie are preserved across renewNow', () async {
+    final lease = PlayLease(refreshAt: DateTime.now().add(const Duration(hours: 1)), cutsConnection: true);
+    final input = relay.openHls(
+      LivePlayLine(
+        cdn.base('/renew/1/master.m3u8'),
+        format: StreamFormat.hls,
+        lease: lease,
+        headers: const {'cookie': 'ignored=1'},
+      ),
+      site: 'chzzk',
+      recipe: HlsRelayRecipe(cookies: (_) => 'pref=1'),
+      renew: (current) async => LivePlayLine(
+        cdn.base('/renew/2/master.m3u8'),
+        format: StreamFormat.hls,
+        lease: lease,
+        headers: const {'authorization': 'Bearer fresh', 'cookie': 'ignored=2'},
+      ),
+    );
+    final child = _lastUri(await _text(input.uri));
+    await _text(child);
+    expect(await input.renewNow(), isTrue);
+    final masterReq = cdn.requests['/renew/2/master.m3u8']!;
+    final cookies = masterReq.cookie!.split(';').map((s) => s.trim()).toSet();
+    expect(cookies, containsAll(['sid=keep', 'pref=1']));
+    expect(cookies, isNot(contains('ignored=2')));
+  });
+
+  test('failed master renewal preserves the previous line and headers', () async {
+    final lease = PlayLease(refreshAt: DateTime.now().add(const Duration(hours: 1)), cutsConnection: true);
+    cdn.failRenew2Master = true;
+    final input = relay.openHls(
+      LivePlayLine(
+        cdn.base('/renew/1/master.m3u8'),
+        format: StreamFormat.hls,
+        lease: lease,
+        headers: const {'authorization': 'Bearer old'},
+      ),
+      site: 'chzzk',
+      renew: (current) async => LivePlayLine(
+        cdn.base('/renew/2/master.m3u8'),
+        format: StreamFormat.hls,
+        lease: lease,
+        headers: const {'authorization': 'Bearer fresh'},
+      ),
+    );
+    final child = _lastUri(await _text(input.uri));
+    expect(await input.renewNow(), isFalse);
+    expect(input.line.url, endsWith('/renew/1/master.m3u8'));
+    expect(input.line.headers['authorization'], 'Bearer old');
+    await _text(child);
+    expect(cdn.requests['/renew/1/v/media.m3u8']?.auth, 'Bearer old');
   });
 
   test('rewrites codec-12 HEVC FLV to Enhanced FLV', () async {

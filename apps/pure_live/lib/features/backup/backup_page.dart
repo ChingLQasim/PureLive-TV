@@ -203,7 +203,13 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   Future<void> _restoreOther(BackupScope scope) async {
     final folder = _folder;
     if (folder == null || _busy != null) return;
-    final path = await ref.read(backupPickerProvider)(context, initial: folder, pickFile: true);
+    String? path;
+    try {
+      path = await ref.read(backupPickerProvider)(context, initial: folder, pickFile: true);
+    } on Object {
+      if (!mounted) return;
+      path = await showFileBrowser(context, initial: folder, pickFile: true);
+    }
     if (path == null || !mounted) return;
     final file = File(path);
     if (!file.existsSync()) {
@@ -244,22 +250,29 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   Future<void> _chooseFolder() async {
     final folder = _folder;
     if (folder == null || _busy != null) return;
-    final path = await ref.read(backupPickerProvider)(context, initial: folder, pickFile: false);
+    String? path;
+    try {
+      path = await ref.read(backupPickerProvider)(context, initial: folder, pickFile: false);
+    } on Object {
+      if (!mounted) return;
+      path = await showFileBrowser(context, initial: folder, pickFile: false);
+    }
     if (path == null || !mounted) return;
+    final chosen = path;
     await _run(_Action.folder, () async {
-      if (!await isWritableFolder(Directory(path))) {
+      if (!await isWritableFolder(Directory(chosen))) {
         AppNavigator.toast(i18n('backup_folder_unwritable'));
         return;
       }
       try {
-        await _store.settings.set(Settings.backupDirectory, path);
+        await _store.settings.set(Settings.backupDirectory, chosen);
       } on Object {
         AppNavigator.toast(i18n('backup_directory_update_failed'));
         return;
       }
       if (!mounted) return;
       setState(() {
-        _folder = path;
+        _folder = chosen;
         _customFolder = true;
         _files = null;
       });

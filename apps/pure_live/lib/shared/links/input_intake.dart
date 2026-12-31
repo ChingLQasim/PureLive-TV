@@ -37,9 +37,6 @@ enum TextInputKind {
 
 /// The result of the application-level resource action.
 enum TextResourceResult {
-  /// Dispatches media through the owning input's cancellation/error fence.
-  play,
-
   /// A destination was dispatched.
   opened,
 
@@ -182,7 +179,6 @@ final class TextInputIntake extends ChangeNotifier {
             cancel.whenCancelled.then((_) => TextResourceResult.cancelled),
           ]);
           if (!active()) return true;
-          if (result == TextResourceResult.play) notify('input_link_unsupported');
           if (result == TextResourceResult.keyword) return false;
           if (result == TextResourceResult.imported) notify('input_link_imported');
           if (result == TextResourceResult.failed) notify('input_link_failed');

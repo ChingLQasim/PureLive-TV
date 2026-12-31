@@ -104,7 +104,8 @@ extension _RoomDanmakuOps on LiveRoomController {
 
   bool get _wantsDanmaku =>
       !_danmakuSuspended &&
-      (store.settings.get(Settings.enableDanmakuDisplay) || store.settings.get(Settings.enablePipDanmaku));
+      store.settings.get(Settings.enableDanmakuDisplay) &&
+      !store.settings.get(Settings.hideDanmaku);
 
   Future<void> _setDanmakuSuspended({required bool suspended}) async {
     if (_disposed || _danmakuSuspended == suspended) return;
@@ -122,6 +123,7 @@ extension _RoomDanmakuOps on LiveRoomController {
   Future<void> _syncDanmaku({bool force = false}) async {
     if (_disposed) return;
     if (!_danmakuStage || !_wantsDanmaku) {
+      ++_danmakuEpoch;
       _setChat(ChatConnection.idle);
       await danmaku.close();
       return;

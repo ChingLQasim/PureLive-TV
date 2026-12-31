@@ -368,6 +368,7 @@ final class HuyaSite extends LiveSite
     const maxPages = 50;
     final seen = <String>{};
     final collected = <LiveRoom>[];
+    var rawSeen = 0;
     for (var page = 0; page < maxPages; page++) {
       final response = await _send(
         LiveRequest(
@@ -385,6 +386,7 @@ final class HuyaSite extends LiveSite
         ),
       );
       final parsed = HuyaApi.accountFollowsResponse(response.bytes, status: response.status);
+      rawSeen += parsed.rawCount;
       var addedOnPage = 0;
       for (final room in parsed.rooms) {
         if (seen.add(room.identityKey)) {
@@ -393,9 +395,10 @@ final class HuyaSite extends LiveSite
         }
       }
       if (parsed.rawCount == 0 ||
-          addedOnPage == 0 ||
-          (parsed.pageSize > 0 && parsed.total > 0 && (page + 1) * parsed.pageSize >= parsed.total) ||
-          (parsed.total > 0 && collected.length >= parsed.total)) {
+          (parsed.rooms.isNotEmpty && addedOnPage == 0) ||
+          (parsed.total > 0 &&
+              ((parsed.pageSize > 0 && (page + 1) * parsed.pageSize >= parsed.total) || rawSeen >= parsed.total)) ||
+          (parsed.total <= 0 && parsed.pageSize > 0 && parsed.rawCount < parsed.pageSize)) {
         break;
       }
     }
@@ -995,7 +998,8 @@ final class HuyaSite extends LiveSite
     );
     final parsed = HuyaApi.qrPoll(response.text, status: response.status);
     if (parsed.state != HuyaQrState.confirmed) return (state: parsed.state, cookie: null);
-    final jar = HuyaCookieJar()..addAll(response.headers['set-cookie'] ?? const <String>[], origin: tryUri, now: _now());
+    final jar = HuyaCookieJar()
+      ..addAll(response.headers['set-cookie'] ?? const <String>[], origin: tryUri, now: _now());
     const redirectStatuses = {301, 302, 303, 307, 308};
     const maxRedirects = 5;
     final exchangeDeadline = _now().add(defaultRequestTimeout);

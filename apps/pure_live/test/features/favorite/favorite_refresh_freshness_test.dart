@@ -226,10 +226,9 @@ void main() {
     test('refreshIfStale and refreshVisible sync from empty follows and refresh new rooms immediately', () async {
       final now = DateTime.utc(2026, 12, 29);
       final huyaRoom = LiveRoom(platform: SiteIds.huya, roomId: '99', nick: '虎主播', title: '旧标题');
-      final site = _RefreshSite(
-        SiteIds.huya,
-        {'99': LiveRoom(platform: SiteIds.huya, roomId: '99', nick: '虎主播', title: '新开播', liveStatus: LiveStatus.live)},
-      )..accountFollows = [huyaRoom];
+      final site = _RefreshSite(SiteIds.huya, {
+        '99': LiveRoom(platform: SiteIds.huya, roomId: '99', nick: '虎主播', title: '新开播', liveStatus: LiveStatus.live),
+      })..accountFollows = [huyaRoom];
       final sites = SiteRegistry({SiteIds.huya: () => site});
       final services = await testServices(now: () => now);
       addTearDown(services.close);
@@ -259,10 +258,9 @@ void main() {
       var now = DateTime.utc(2026, 12, 29);
       final bili = _RefreshSite(SiteIds.bilibili, {'1': _room('1', status: LiveStatus.live)})
         ..accountFollows = [_room('1')];
-      final huya = _RefreshSite(
-        SiteIds.huya,
-        {'2': LiveRoom(platform: SiteIds.huya, roomId: '2', nick: 'H2', title: 'H2', liveStatus: LiveStatus.live)},
-      )..accountFollowError = const NeedsLogin(SiteIds.huya, 'expired');
+      final huya = _RefreshSite(SiteIds.huya, {
+        '2': LiveRoom(platform: SiteIds.huya, roomId: '2', nick: 'H2', title: 'H2', liveStatus: LiveStatus.live),
+      })..accountFollowError = const NeedsLogin(SiteIds.huya, 'expired');
       final sites = SiteRegistry({SiteIds.bilibili: () => bili, SiteIds.huya: () => huya});
       final services = await testServices(now: () => now);
       addTearDown(services.close);

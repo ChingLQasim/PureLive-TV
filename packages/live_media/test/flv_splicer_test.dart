@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
 import 'package:fake_async/fake_async.dart';
@@ -24,10 +25,15 @@ LivePlayLine _line(int serial, {Duration refreshIn = const Duration(seconds: 255
 }
 
 final class _Run {
-  new(FakeCdn cdn, {LineRenewer? renew, Duration refreshIn = const Duration(seconds: 255)}) {
+  new(
+    FakeCdn cdn, {
+    LineRenewer? renew,
+    Future<FlvPacketSource> Function(LivePlayLine)? open,
+    Duration refreshIn = const Duration(seconds: 255),
+  }) {
     splicer = FlvSplicer(
       line: _line(0, refreshIn: refreshIn),
-      open: cdn.open,
+      open: open ?? cdn.open,
       renew: renew ?? (current) async => _line(++renewals, refreshIn: refreshIn),
       emit: output.add,
       onEvent: events.add,
@@ -43,6 +49,33 @@ final class _Run {
   bool finished = false;
 
   List<SpliceSwitched> get switches => events.whereType<SpliceSwitched>().toList();
+}
+
+final class _DelayedFirstTag implements FlvPacketSource {
+  new(this._inner, this._delay);
+
+  final FlvPacketSource _inner;
+  final Duration _delay;
+  bool _headerSeen = false;
+  bool _delayed = false;
+
+  @override
+  Future<Uint8List?> next() async {
+    final tag = await _inner.next();
+    if (tag == null) return null;
+    if (!_headerSeen) {
+      _headerSeen = true;
+      return tag;
+    }
+    if (!_delayed) {
+      _delayed = true;
+      await Future<void>.delayed(_delay);
+    }
+    return tag;
+  }
+
+  @override
+  Future<void> cancel() => _inner.cancel();
 }
 
 // Ported from archive v4 (packages/live_media/test/flv_splicer_test.dart);
@@ -108,6 +141,35 @@ void main() {
       expect(run.finished, isTrue);
       expect(run.switches, isEmpty);
       expect(run.events.last, isA<SpliceEnded>());
+    });
+  });
+
+  test('clears a held old keyframe when an unaligned successor switches in so video does not freeze', () {
+    fakeAsync((async) {
+      final cdn = FakeCdn(flv: const SyntheticFlv(), cutAfter: const Duration(seconds: 300), timelineShift: -100000)
+        ..shiftFrom = 1
+        ..lagMs = 200;
+      var opened = 0;
+      final run = _Run(
+        cdn,
+        open: (line) async {
+          final index = opened++;
+          final source = await cdn.open(line);
+          return index == 1 ? _DelayedFirstTag(source, const Duration(milliseconds: 250)) : source;
+        },
+      );
+      async.elapse(const Duration(seconds: 270));
+      unawaited(run.splicer.cancel());
+      async.flushMicrotasks();
+
+      expect(run.switches, hasLength(1));
+      expect(run.switches.single.shifted, isTrue);
+      expect(run.switches.single.oldEnded, isFalse);
+      final out = run.output;
+      expect(out.videoMonotonic, isTrue);
+      expect(out.repeatedVideo, 0);
+      expect(out.maxVideoGap, 40, reason: 'stale held keyframe must not advance _lastVideo past the new timeline');
+      expect(out.video.last, greaterThanOrEqualTo(369000), reason: 'output must keep advancing after the switch');
     });
   });
 }

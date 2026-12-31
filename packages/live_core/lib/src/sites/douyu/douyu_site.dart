@@ -418,10 +418,11 @@ final class DouyuSite extends LiveSite
   @override
   Future<List<LiveRoom>> getAccountFollows() async {
     await _renew();
-    final cookie = _account();
-    if (cookie.isEmpty) {
+    final account = _account();
+    if (account.isEmpty || DouyuApi.sessionToken(account) == null) {
       throw const NeedsLogin(_site, 'account follows require login');
     }
+    final cookie = DouyuApi.cookieHeader(account: account, did: DouyuApi.deviceId(account, _processDid));
     const limit = 50;
     const maxPages = 50;
     final seen = <String>{};

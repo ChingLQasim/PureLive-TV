@@ -180,9 +180,9 @@ class _TagsPageState extends ConsumerState<TagsPage> {
       ref.watch(tagFollowsProvider).value ?? const [],
     );
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: WindowClassScope.toolbarHeightOf(context),
-        title: Text(i18n('tag_management')),
+      appBar: settingsPageAppBar(
+        context,
+        title: i18n('tag_management'),
         actions: [
           IconButton(
             key: const ValueKey('tags-add'),

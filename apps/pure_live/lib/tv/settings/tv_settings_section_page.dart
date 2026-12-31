@@ -205,6 +205,18 @@ class _TvSettingsScaffoldState extends State<TvSettingsScaffold> {
   }
 }
 
+/// Wraps a pushed settings route in [TvSettingsScaffold] when opened from TV settings.
+Widget wrapTvSettingsRoute(
+  BuildContext context, {
+  required String title,
+  required Widget child,
+  bool contentHasHeader = true,
+  Key? pageKey,
+  bool? tv,
+}) => (tv ?? SettingsRowStyle.tvOf(context))
+    ? TvSettingsScaffold(title: title, pageKey: pageKey, contentHasHeader: contentHasHeader, child: child)
+    : child;
+
 /// One page of the TV settings (`TV-087`..`TV-090`).
 ///
 /// Appearance and Video sections render curated TV-native groups free of
@@ -547,7 +559,12 @@ class TvPlaybackSettingsBody extends ConsumerWidget {
               onTap: () => Navigator.of(context).push<void>(
                 MaterialPageRoute(
                   settings: const RouteSettings(name: 'tv-settings-playback-hud'),
-                  builder: (context) => const PlaybackHudPage(),
+                  builder: (context) => TvSettingsScaffold(
+                    pageKey: const ValueKey('tv-settings-page-playback-hud'),
+                    title: i18n('playback_hud_title'),
+                    contentHasHeader: true,
+                    child: const PlaybackHudPage(),
+                  ),
                 ),
               ),
             ),

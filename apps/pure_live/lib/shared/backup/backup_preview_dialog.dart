@@ -303,13 +303,14 @@ Future<bool> restoreWithPreview(
     if (!sure || !context.mounted) return false;
   }
   final follows = preview.scope == BackupScope.follows;
+  final selectedParts = !syncPartsSplittable(json) || choice.parts.isEmpty ? null : choice.parts;
   try {
     await restoreBackup(
       service,
       store,
-      onlySyncParts(json, choice.parts),
+      onlySyncParts(json, selectedParts),
       preview.scope,
-      parts: choice.parts,
+      parts: selectedParts,
       mode: choice.mode,
     );
     // BackupService signals a restore already running with a StateError.

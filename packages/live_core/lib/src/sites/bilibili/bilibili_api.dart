@@ -277,10 +277,27 @@ abstract final class BilibiliApi {
     return uri.hasQuery || uri.hasFragment || resized ? image : '$image$suffix';
   }
 
+  /// Canonical Bilibili room-to-category target when both numeric ids are positive.
+  static LiveArea? roomAreaReference({Object? areaId, Object? parentAreaId, Object? areaName, Object? parentAreaName}) {
+    final id = jsonInt(areaId);
+    final parentId = jsonInt(parentAreaId);
+    if (id == null || id <= 0 || parentId == null || parentId <= 0) return null;
+    return LiveArea(
+      platform: _site,
+      areaId: '$id',
+      areaType: '$parentId',
+      areaName: decodeHtmlEntities((jsonString(areaName) ?? '').trim()),
+      typeName: decodeHtmlEntities((jsonString(parentAreaName) ?? '').trim()),
+    );
+  }
+
   static LiveRoom? _listRoom(Map<String, dynamic> item) {
     final id = _roomId(item['roomid'] ?? item['room_id']);
     if (id == null) return null;
     final online = jsonString(item['online']) ?? '';
+    final areaIdRaw = item['area_v2_id'] ?? item['area_id'];
+    final areaName =
+        jsonString(item['area_v2_name']) ?? jsonString(item['area_name']) ?? jsonString(item['areaName']) ?? '';
     return LiveRoom(
       roomId: id,
       platform: _site,
@@ -293,8 +310,14 @@ abstract final class BilibiliApi {
         _image(item['cover'], '@400w.jpg').ifEmpty(() => _image(item['user_cover'], '@400w.jpg')),
         suffix: '@400w.jpg',
       ),
-      area: jsonString(item['area_v2_name']) ?? jsonString(item['area_name']) ?? jsonString(item['areaName']) ?? '',
-      areaId: jsonString(item['area_v2_id']),
+      area: areaName,
+      areaId: jsonString(areaIdRaw),
+      areaReference: roomAreaReference(
+        areaId: areaIdRaw,
+        parentAreaId: item['area_v2_parent_id'] ?? item['parent_id'] ?? item['parent_area_id'],
+        areaName: areaName,
+        parentAreaName: item['area_v2_parent_name'] ?? item['parent_name'] ?? item['parent_area_name'],
+      ),
       watching: online,
       popularity: online,
       totalViewers: _watched(item['watched_show'], live: true),
@@ -335,6 +358,8 @@ abstract final class BilibiliApi {
     if (id == null) return null;
     final state = _status(item['live_status']);
     final live = state == LiveStatus.live;
+    final v2Id = jsonInt(item['area_v2_id']);
+    final areaId = jsonString(item['cate_id']) ?? (v2Id != null && v2Id > 0 ? '$v2Id' : null);
     final cover = _image(item['user_cover'], '@400w.jpg').ifEmpty(() => _image(item['cover'], '@400w.jpg'));
     final online = jsonString(item['online']) ?? '';
     return LiveRoom(
@@ -353,7 +378,13 @@ abstract final class BilibiliApi {
             )
           : cover,
       area: _highlighted(item['cate_name']),
-      areaId: jsonString(item['cate_id']),
+      areaId: areaId,
+      areaReference: roomAreaReference(
+        areaId: areaId,
+        parentAreaId: item['parent_area_id'] ?? item['area_v2_parent_id'],
+        areaName: _highlighted(item['cate_name']),
+        parentAreaName: item['parent_area_name'] ?? item['area_v2_parent_name'],
+      ),
       watching: online,
       popularity: online,
       totalViewers: _watched(item['watched_show'], live: live),
@@ -368,6 +399,8 @@ abstract final class BilibiliApi {
     final id = _roomId(item['roomid']);
     if (id == null) return null;
     final state = _status(item['live_status']);
+    final userAreaId = jsonInt(item['area_v2_id']);
+    final userCateId = jsonString(item['cate_id']) ?? (userAreaId != null && userAreaId > 0 ? '$userAreaId' : null);
     return LiveRoom(
       roomId: id,
       platform: _site,
@@ -375,7 +408,13 @@ abstract final class BilibiliApi {
       nick: _highlighted(item['uname']),
       avatar: _image(item['uface'], '@400w.jpg'),
       area: _highlighted(item['cate_name']),
-      areaId: jsonString(item['cate_id']),
+      areaId: userCateId,
+      areaReference: roomAreaReference(
+        areaId: userCateId,
+        parentAreaId: item['parent_area_id'] ?? item['area_v2_parent_id'],
+        areaName: _highlighted(item['cate_name']),
+        parentAreaName: item['parent_area_name'] ?? item['area_v2_parent_name'],
+      ),
       watching: '',
       followers: jsonString(item['attentions']) ?? '',
       audienceMetricType: AudienceMetricType.popularity,
@@ -439,6 +478,12 @@ abstract final class BilibiliApi {
         cover: live ? preferLiveKeyframe(room['keyframe'], _image(room['cover'])) : _image(room['cover']),
         area: jsonString(room['area_name']) ?? '',
         areaId: jsonString(room['area_id']),
+        areaReference: roomAreaReference(
+          areaId: room['area_id'],
+          parentAreaId: room['parent_area_id'],
+          areaName: room['area_name'],
+          parentAreaName: room['parent_area_name'],
+        ),
         watching: online,
         popularity: online,
         totalViewers: _watched(data['watched_show'], live: live),
@@ -472,6 +517,8 @@ abstract final class BilibiliApi {
       if (item == null) continue;
       final id = _roomId(item['roomid'] ?? item['room_id']);
       if (id == null) continue;
+      final v2Id = jsonInt(item['area_v2_id']);
+      final areaId = jsonString(item['area_id']) ?? (v2Id != null && v2Id > 0 ? '$v2Id' : null);
       rooms.add(
         LiveRoom(
           roomId: id,
@@ -490,7 +537,13 @@ abstract final class BilibiliApi {
               jsonString(item['area_name']) ??
               jsonString(item['parent_area_name']) ??
               '',
-          areaId: jsonString(item['area_id']),
+          areaId: areaId,
+          areaReference: roomAreaReference(
+            areaId: areaId,
+            parentAreaId: item['parent_area_id'] ?? item['area_v2_parent_id'] ?? item['parent_id'],
+            areaName: jsonString(item['area_name_v2']) ?? jsonString(item['area_name']),
+            parentAreaName: item['parent_area_name'] ?? item['area_v2_parent_name'] ?? item['parent_name'],
+          ),
           liveStatus: _status(item['live_status']),
           link: 'https://live.bilibili.com/$id',
         ),

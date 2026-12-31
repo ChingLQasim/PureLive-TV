@@ -260,6 +260,7 @@ void _addPlayerSettings(_Catalog c) {
       AppIcons.settingsHardStop,
       desc: 'force_destroy_player_subtitle',
       keywords: ['停止', '释放', '进程', 'mpv'],
+      when: _notTv,
     )
     // ---- D3 Tab 2: MPV Low-Level Driver Options (Advanced, ST-147..ST-148) ----
     ..tier = SettingsTier.advanced

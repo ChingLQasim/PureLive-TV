@@ -3,6 +3,7 @@ import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/tv/widgets/tv_focusable.dart';
 
 /// How many followed rooms carry each tag: tag id → count. Assignments of
 /// rooms no longer followed are not counted (the follow page, where tags
@@ -68,6 +69,50 @@ class TagTile extends StatelessWidget {
     final isTop = index == 0;
     final name = {'name': tag.name};
     final described = tag.description.isNotEmpty;
+    final tv = SettingsRowStyle.tvOf(context);
+    final details = Semantics(
+      label: i18n('view_tag_details_named', args: name),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            tag.name,
+            key: ValueKey('tag-name-${tag.id}'),
+            style: styles.t15.copyWith(fontWeight: FontWeight.w600),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            described ? tag.description : i18n('no_description_placeholder'),
+            key: ValueKey('tag-description-${tag.id}'),
+            // G1: 3.x drew it 11 px in 38 % black (about 2.6:1).
+            style: styles.t12.copyWith(
+              color: colors.onSurfaceVariant,
+              fontStyle: described ? FontStyle.normal : FontStyle.italic,
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Icon(AppIcons.tagRooms, size: 14, color: colors.primary),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  i18n('tags_room_count', args: {'count': '$rooms'}),
+                  key: ValueKey('tag-rooms-${tag.id}'),
+                  style: styles.t12.copyWith(color: colors.primary),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.xs),
       child: ReorderableDelayedDragStartListener(
@@ -80,101 +125,134 @@ class TagTile extends StatelessWidget {
             side: BorderSide(color: tokens.borderSubtle),
           ),
           clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            key: ValueKey('tag-open-${tag.id}'),
-            onTap: enabled ? onOpen : null,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(0, 10, 8, 10),
-              child: Row(
-                children: [
-                  ReorderableDragStartListener(
-                    index: index,
-                    enabled: enabled,
-                    child: Tooltip(
-                      message: i18n('tags_drag_handle'),
-                      child: MouseRegion(
-                        cursor: enabled ? SystemMouseCursors.grab : MouseCursor.defer,
-                        child: SizedBox(
-                          key: ValueKey('tag-handle-${tag.id}'),
-                          width: 44,
-                          height: 48,
-                          child: Icon(AppIcons.dragHandle, size: 20, color: colors.onSurfaceVariant),
+          child: tv
+              ? Row(
+                  children: [
+                    Expanded(
+                      child: TvFocusable(
+                        key: ValueKey('tag-open-${tag.id}'),
+                        enabled: enabled,
+                        zoom: false,
+                        onTap: onOpen,
+                        builder: (_, _) => Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 8, 10),
+                          child: Semantics(button: true, enabled: enabled, child: details),
                         ),
                       ),
                     ),
-                  ),
-                  Expanded(
-                    child: Semantics(
-                      label: i18n('view_tag_details_named', args: name),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            tag.name,
-                            key: ValueKey('tag-name-${tag.id}'),
-                            style: styles.t15.copyWith(fontWeight: FontWeight.w600),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            described ? tag.description : i18n('no_description_placeholder'),
-                            key: ValueKey('tag-description-${tag.id}'),
-                            // G1: 3.x drew it 11 px in 38 % black (about 2.6:1).
-                            style: styles.t12.copyWith(
-                              color: colors.onSurfaceVariant,
-                              fontStyle: described ? FontStyle.normal : FontStyle.italic,
+                    TvFocusable(
+                      key: ValueKey('tag-pin-${tag.id}'),
+                      enabled: enabled && !isTop,
+                      zoom: false,
+                      onTap: onPin,
+                      builder: (_, _) => Semantics(
+                        button: true,
+                        enabled: enabled && !isTop,
+                        label: i18n(isTop ? 'tag_already_at_top_named' : 'move_tag_to_top_named', args: name),
+                        child: Tooltip(
+                          message: i18n(isTop ? 'tag_already_at_top_named' : 'move_tag_to_top_named', args: name),
+                          child: Opacity(
+                            opacity: enabled ? 1 : 0.38,
+                            child: SizedBox.square(
+                              dimension: 48,
+                              child: Icon(isTop ? AppIcons.pinned : AppIcons.unpinned, size: 22, color: colors.primary),
                             ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              Icon(AppIcons.tagRooms, size: 14, color: colors.primary),
-                              const SizedBox(width: 4),
-                              Flexible(
-                                child: Text(
-                                  i18n('tags_room_count', args: {'count': '$rooms'}),
-                                  key: ValueKey('tag-rooms-${tag.id}'),
-                                  style: styles.t12.copyWith(color: colors.primary),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                        ),
                       ),
                     ),
+                    TvFocusable(
+                      key: ValueKey('tag-edit-${tag.id}'),
+                      enabled: enabled,
+                      zoom: false,
+                      onTap: onEdit,
+                      builder: (_, _) => Semantics(
+                        button: true,
+                        enabled: enabled,
+                        label: i18n('edit_tag_named', args: name),
+                        child: Tooltip(
+                          message: i18n('edit_tag_named', args: name),
+                          child: SizedBox.square(
+                            dimension: 48,
+                            child: Icon(AppIcons.edit, size: 22, color: colors.onSurfaceVariant),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 8),
+                      child: TvFocusable(
+                        key: ValueKey('tag-delete-${tag.id}'),
+                        enabled: enabled,
+                        zoom: false,
+                        onTap: onDelete,
+                        builder: (_, _) => Semantics(
+                          button: true,
+                          enabled: enabled,
+                          label: i18n('delete_tag_named', args: name),
+                          child: Tooltip(
+                            message: i18n('delete_tag_named', args: name),
+                            child: SizedBox.square(
+                              dimension: 48,
+                              child: Icon(AppIcons.delete, size: 22, color: colors.error),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : InkWell(
+                  key: ValueKey('tag-open-${tag.id}'),
+                  onTap: enabled ? onOpen : null,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 10, 8, 10),
+                    child: Row(
+                      children: [
+                        ReorderableDragStartListener(
+                          index: index,
+                          enabled: enabled,
+                          child: Tooltip(
+                            message: i18n('tags_drag_handle'),
+                            child: MouseRegion(
+                              cursor: enabled ? SystemMouseCursors.grab : MouseCursor.defer,
+                              child: SizedBox(
+                                key: ValueKey('tag-handle-${tag.id}'),
+                                width: 44,
+                                height: 48,
+                                child: Icon(AppIcons.dragHandle, size: 20, color: colors.onSurfaceVariant),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Expanded(child: details),
+                        IconButton(
+                          key: ValueKey('tag-pin-${tag.id}'),
+                          tooltip: i18n(isTop ? 'tag_already_at_top_named' : 'move_tag_to_top_named', args: name),
+                          icon: Icon(isTop ? AppIcons.pinned : AppIcons.unpinned, size: 22),
+                          color: colors.primary,
+                          // The first one keeps its filled pin (3.x), not greyed out.
+                          disabledColor: isTop ? colors.primary : null,
+                          onPressed: enabled && !isTop ? onPin : null,
+                        ),
+                        IconButton(
+                          key: ValueKey('tag-edit-${tag.id}'),
+                          tooltip: i18n('edit_tag_named', args: name),
+                          icon: const Icon(AppIcons.edit, size: 22),
+                          color: colors.onSurfaceVariant,
+                          onPressed: enabled ? onEdit : null,
+                        ),
+                        IconButton(
+                          key: ValueKey('tag-delete-${tag.id}'),
+                          tooltip: i18n('delete_tag_named', args: name),
+                          icon: const Icon(AppIcons.delete, size: 22),
+                          color: colors.error,
+                          onPressed: enabled ? onDelete : null,
+                        ),
+                      ],
+                    ),
                   ),
-                  IconButton(
-                    key: ValueKey('tag-pin-${tag.id}'),
-                    tooltip: i18n(isTop ? 'tag_already_at_top_named' : 'move_tag_to_top_named', args: name),
-                    icon: Icon(isTop ? AppIcons.pinned : AppIcons.unpinned, size: 22),
-                    color: colors.primary,
-                    // The first one keeps its filled pin (3.x), not greyed out.
-                    disabledColor: isTop ? colors.primary : null,
-                    onPressed: enabled && !isTop ? onPin : null,
-                  ),
-                  IconButton(
-                    key: ValueKey('tag-edit-${tag.id}'),
-                    tooltip: i18n('edit_tag_named', args: name),
-                    icon: const Icon(AppIcons.edit, size: 22),
-                    color: colors.onSurfaceVariant,
-                    onPressed: enabled ? onEdit : null,
-                  ),
-                  IconButton(
-                    key: ValueKey('tag-delete-${tag.id}'),
-                    tooltip: i18n('delete_tag_named', args: name),
-                    icon: const Icon(AppIcons.delete, size: 22),
-                    color: colors.error,
-                    onPressed: enabled ? onDelete : null,
-                  ),
-                ],
-              ),
-            ),
-          ),
+                ),
         ),
       ),
     );

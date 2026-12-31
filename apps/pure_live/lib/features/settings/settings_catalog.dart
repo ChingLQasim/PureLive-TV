@@ -84,6 +84,8 @@ List<SettingsChoice<int>> _minutes(List<int> values) => [
 
 bool _notIos(SettingsEnv env) => !env.isIOS;
 bool _android(SettingsEnv env) => env.isAndroid;
+bool _notTv(SettingsEnv env) => !env.isTelevision;
+bool _androidNonTv(SettingsEnv env) => env.isAndroid && !env.isTelevision;
 bool _tv(SettingsEnv env) => env.isTelevision;
 bool _windows(SettingsEnv env) => env.isWindows;
 

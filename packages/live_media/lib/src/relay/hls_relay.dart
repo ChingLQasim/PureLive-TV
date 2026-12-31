@@ -328,8 +328,8 @@ final class HlsRoute {
     return out.toString();
   }
 
-  Map<String, String> _headersFor(Uri url) {
-    final headers = {...line.headers};
+  Map<String, String> _headersFor(Uri url, {LivePlayLine? forLine}) {
+    final headers = {...(forLine ?? _line).headers};
     final cookies = recipe.cookies;
     var cookie = cookies == null ? headers['cookie'] : cookies(url);
     cookie = _cookies.headerFor(url, initialHeader: cookie);
@@ -480,7 +480,7 @@ final class HlsRoute {
       if (_closed) return false;
       if (_masterChildren.isNotEmpty) {
         final source = Uri.parse(next.url);
-        final answer = await upstream.get(source, {...next.headers, ..._headersFor(source)});
+        final answer = await upstream.get(source, _headersFor(source, forLine: next));
         _cookies.receive(answer.url, answer.setCookies);
         if (answer.status != HttpStatus.ok) throw UpstreamStatusException(answer.status, source);
         var text = utf8.decode(await _read(answer.body, maxPlaylistBytes), allowMalformed: true);

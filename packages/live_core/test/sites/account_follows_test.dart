@@ -198,6 +198,46 @@ void main() {
       expect(rooms, hasLength(1));
       expect(http.requests, hasLength(2));
     });
+
+    test('strips LTP0, adds device ids, and rejects tokenless cookies', () async {
+      for (final bad in ['dy_did=d1', 'LTP0=secret; dy_did=d1', 'dy_auth=']) {
+        final http = _StubHttp(
+          (request) => _json(request, const {
+            'error': 0,
+            'data': {'list': <Object?>[]},
+          }),
+        );
+        final site = DouyuSite(http, cookies: _FakeCookieVault({SiteIds.douyu: bad}));
+        await expectLater(site.getAccountFollows(), throwsA(isA<NeedsLogin>()), reason: bad);
+        expect(http.requests, isEmpty, reason: bad);
+      }
+
+      final http = _StubHttp(
+        (request) => _json(request, const {
+          'error': 0,
+          'data': {'total': 0, 'pageCount': 1, 'list': <Object?>[]},
+        }),
+      );
+      final ltp0Site = DouyuSite(
+        http,
+        cookies: _FakeCookieVault(const {SiteIds.douyu: 'LTP0=secret; acf_auth=ok; dy_did=d1'}),
+      );
+      await ltp0Site.getAccountFollows();
+      expect(http.requests.single.headers['cookie'], 'dy_did=d1; acf_did=d1; acf_auth=ok');
+
+      final noDidHttp = _StubHttp(
+        (request) => _json(request, const {
+          'error': 0,
+          'data': {'total': 0, 'pageCount': 1, 'list': <Object?>[]},
+        }),
+      );
+      final noDidSite = DouyuSite(noDidHttp, cookies: _FakeCookieVault(const {SiteIds.douyu: 'acf_auth=ok'}));
+      await noDidSite.getAccountFollows();
+      final sent = noDidHttp.requests.single.headers['cookie']!;
+      expect(sent, contains('dy_did='));
+      expect(sent, contains('acf_did='));
+      expect(sent, endsWith('acf_auth=ok'));
+    });
   });
 
   group('HuyaApi.accountFollowsResponse & HuyaSite.getAccountFollows', () {
@@ -387,6 +427,141 @@ void main() {
       );
       expect(await yyuidSite.getAccountFollows(), isEmpty);
     });
+
+    test('continues paginating past pages containing only video accounts (iRoomId 0)', () async {
+      final midHttp = _StubHttp((request) {
+        final page = WupPacket.decode(request.body!).struct('tReq')!.integer(1)!;
+        final items = switch (page) {
+          0 => <void Function(TarsWriter)>[
+            (w) => w
+              ..writeInt(0, 1)
+              ..writeString(2, 'U1')
+              ..writeInt(5, 1001)
+              ..writeInt(9, 1),
+            (w) => w
+              ..writeInt(0, 2)
+              ..writeString(2, 'U2')
+              ..writeInt(5, 1002)
+              ..writeInt(9, 0),
+          ],
+          1 => <void Function(TarsWriter)>[
+            (w) => w
+              ..writeInt(0, 3)
+              ..writeString(2, 'V1')
+              ..writeInt(5, 0)
+              ..writeInt(9, 0),
+            (w) => w
+              ..writeInt(0, 4)
+              ..writeString(2, 'V2')
+              ..writeInt(5, 0)
+              ..writeInt(9, 0),
+          ],
+          _ => <void Function(TarsWriter)>[
+            (w) => w
+              ..writeInt(0, 5)
+              ..writeString(2, 'U3')
+              ..writeInt(5, 1003)
+              ..writeInt(9, 1),
+          ],
+        };
+        return wupResponse(request, huyaFollowResponse(code: 0, total: 5, pageSize: 2, pageIndex: page, items: items));
+      });
+      final midSite = HuyaSite(
+        midHttp,
+        cookies: _FakeCookieVault(const {SiteIds.huya: 'udb_uid=888999; udb_biztoken=bt-1; guid=guid-abc'}),
+      );
+      final midRooms = await midSite.getAccountFollows();
+      expect(midHttp.requests, hasLength(3));
+      expect(midRooms.map((r) => r.roomId).toList(), ['1001', '1002', '1003']);
+
+      // Also handles first page full of video accounts and total == 0 full page.
+      final firstHttp = _StubHttp((request) {
+        final page = WupPacket.decode(request.body!).struct('tReq')!.integer(1)!;
+        final items = page == 0
+            ? <void Function(TarsWriter)>[
+                (w) => w
+                  ..writeInt(0, 1)
+                  ..writeString(2, 'V1')
+                  ..writeInt(5, 0)
+                  ..writeInt(9, 0),
+                (w) => w
+                  ..writeInt(0, 2)
+                  ..writeString(2, 'V2')
+                  ..writeInt(5, 0)
+                  ..writeInt(9, 0),
+              ]
+            : <void Function(TarsWriter)>[
+                (w) => w
+                  ..writeInt(0, 3)
+                  ..writeString(2, 'U9')
+                  ..writeInt(5, 1009)
+                  ..writeInt(9, 1),
+              ];
+        return wupResponse(request, huyaFollowResponse(code: 0, pageSize: 2, pageIndex: page, items: items));
+      });
+      final firstSite = HuyaSite(
+        firstHttp,
+        cookies: _FakeCookieVault(const {SiteIds.huya: 'udb_uid=888999; udb_biztoken=bt-1; guid=guid-abc'}),
+      );
+      final firstRooms = await firstSite.getAccountFollows();
+      expect(firstHttp.requests, hasLength(2));
+      expect(firstRooms.map((r) => r.roomId).toList(), ['1009']);
+
+      // Stops on repeated non-empty live page even when server reports a large total.
+      final repeatHttp = _StubHttp(
+        (request) => wupResponse(
+          request,
+          huyaFollowResponse(
+            code: 0,
+            total: 99,
+            pageSize: 2,
+            items: [
+              (w) => w
+                ..writeInt(0, 1)
+                ..writeString(2, 'U1')
+                ..writeInt(5, 1001)
+                ..writeInt(9, 1),
+            ],
+          ),
+        ),
+      );
+      final repeatSite = HuyaSite(
+        repeatHttp,
+        cookies: _FakeCookieVault(const {SiteIds.huya: 'udb_uid=888999; udb_biztoken=bt-1; guid=guid-abc'}),
+      );
+      expect((await repeatSite.getAccountFollows()).map((r) => r.roomId).toList(), ['1001']);
+      expect(repeatHttp.requests, hasLength(2));
+
+      // Stops via rawSeen >= total when pageSize is 0.
+      final zeroPageSizeHttp = _StubHttp(
+        (request) => wupResponse(
+          request,
+          huyaFollowResponse(
+            code: 0,
+            total: 2,
+            pageSize: 0,
+            items: [
+              (w) => w
+                ..writeInt(0, 1)
+                ..writeString(2, 'U1')
+                ..writeInt(5, 1001)
+                ..writeInt(9, 1),
+              (w) => w
+                ..writeInt(0, 2)
+                ..writeString(2, 'U2')
+                ..writeInt(5, 1002)
+                ..writeInt(9, 0),
+            ],
+          ),
+        ),
+      );
+      final zeroPageSizeSite = HuyaSite(
+        zeroPageSizeHttp,
+        cookies: _FakeCookieVault(const {SiteIds.huya: 'udb_uid=888999; udb_biztoken=bt-1; guid=guid-abc'}),
+      );
+      expect((await zeroPageSizeSite.getAccountFollows()).map((r) => r.roomId).toList(), ['1001', '1002']);
+      expect(zeroPageSizeHttp.requests, hasLength(1));
+    });
   });
 
   group('DouyinApi.accountFollows & DouyinSite.getAccountFollows', () {
@@ -436,7 +611,10 @@ void main() {
       expect(parsed.rooms[1].roomId, '445566');
       expect(parsed.rooms[1].liveStatus, LiveStatus.offline);
 
-      final unauth = jsonEncode({'status_code': 20003, 'data': {'message': "User doesn't login"}});
+      final unauth = jsonEncode({
+        'status_code': 20003,
+        'data': {'message': "User doesn't login"},
+      });
       expect(() => DouyinApi.accountFollows(unauth), throwsA(isA<NeedsLogin>()));
     });
 
@@ -445,7 +623,12 @@ void main() {
       await expectLater(noCookie.getAccountFollows(), throwsA(isA<NeedsLogin>()));
 
       final expired = DouyinSite(
-        _StubHttp((r) => _json(r, {'status_code': 20003, 'data': {'message': "User doesn't login"}})),
+        _StubHttp(
+          (r) => _json(r, {
+            'status_code': 20003,
+            'data': {'message': "User doesn't login"},
+          }),
+        ),
         cookies: _FakeCookieVault(const {SiteIds.douyin: 'sessionid=expired'}),
       );
       await expectLater(expired.getAccountFollows(), throwsA(isA<NeedsLogin>()));
@@ -529,7 +712,10 @@ void main() {
             ],
           });
         }
-        return _json(request, {'status_code': 50000, 'data': {'message': 'server error'}});
+        return _json(request, {
+          'status_code': 50000,
+          'data': {'message': 'server error'},
+        });
       });
       final partialSite = DouyinSite(partialHttp, cookies: _FakeCookieVault(const {SiteIds.douyin: 'sessionid=ok'}));
       final partialRooms = await partialSite.getAccountFollows();

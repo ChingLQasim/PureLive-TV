@@ -47,12 +47,64 @@ class _KeyboardScrollAreaState extends State<KeyboardScrollArea> {
     super.dispose();
   }
 
+  FocusNode? _siblingLeft() {
+    final primary = FocusManager.instance.primaryFocus;
+    if (primary == null || primary == _focus) return null;
+    final primaryContext = primary.context;
+    if (primaryContext == null || !primaryContext.mounted) return null;
+    final current = primary.rect;
+    if (current.isEmpty) return null;
+    final primaryScrollable = Scrollable.maybeOf(primaryContext);
+    final primaryAncestors = primary.ancestors.toSet();
+    Rect? visibleBounds;
+    if (primaryScrollable != null) {
+      final render = primaryScrollable.context.findRenderObject();
+      if (render is RenderBox && render.hasSize && render.attached) {
+        visibleBounds = render.localToGlobal(Offset.zero) & render.size;
+      }
+    }
+    FocusNode? best;
+    var bestScore = double.infinity;
+    for (final candidate in _focus.traversalDescendants) {
+      final candidateContext = candidate.context;
+      if (candidate == primary ||
+          candidate is FocusScopeNode ||
+          !candidate.canRequestFocus ||
+          candidateContext == null ||
+          !candidateContext.mounted ||
+          primaryAncestors.contains(candidate) ||
+          candidate.ancestors.contains(primary) ||
+          !identical(Scrollable.maybeOf(candidateContext), primaryScrollable)) {
+        continue;
+      }
+      final rect = candidate.rect;
+      if (rect.isEmpty) continue;
+      if (visibleBounds != null && !rect.overlaps(visibleBounds)) continue;
+      final overlap = math.min(current.bottom, rect.bottom) - math.max(current.top, rect.top);
+      if (overlap <= 0) continue;
+      if (rect.center.dx >= current.center.dx || rect.left >= current.left) continue;
+      final dx = (current.left - rect.right).clamp(0.0, double.infinity);
+      final dy = (current.center.dy - rect.center.dy).abs();
+      final score = dx + dy * 2;
+      if (score < bestScore) {
+        bestScore = score;
+        best = candidate;
+      }
+    }
+    return best;
+  }
+
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (!_focus.hasPrimaryFocus) {
       if (key != LogicalKeyboardKey.arrowLeft) return KeyEventResult.ignored;
-      _focus.requestFocus();
+      final sibling = _siblingLeft();
+      if (sibling != null) {
+        sibling.requestFocus();
+      } else {
+        _focus.requestFocus();
+      }
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.select) {

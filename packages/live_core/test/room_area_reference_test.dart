@@ -97,13 +97,71 @@ void main() {
     expect(observed.toJson().containsKey('areaReference'), isTrue);
   });
   test('retained numeric platforms resolve directly without network calls', () async {
-    for (final id in [SiteIds.bilibili, SiteIds.douyu, SiteIds.huya]) {
+    for (final id in [SiteIds.douyu, SiteIds.huya]) {
       final room = LiveRoom(platform: id, roomId: '123', areaId: '456', area: 'Game');
       final site = _Site(id, room: room);
       final target = await resolveRoomAreaReference(site: site, room: room);
       expect(target!.areaId, '456', reason: id);
       expect(site.catalogCalls, 0);
       expect(site.detailCalls, 0);
+    }
+  });
+  test('bilibili requires parent areaType and looks up catalog when missing or empty', () async {
+    const full = LiveArea(platform: SiteIds.bilibili, areaType: '2', areaId: '86', areaName: '英雄联盟', typeName: '网游');
+    final withRef = LiveRoom(platform: SiteIds.bilibili, roomId: '123', areaId: '86', areaReference: full);
+    final directSite = _Site(SiteIds.bilibili, room: withRef);
+    final direct = await resolveRoomAreaReference(site: directSite, room: withRef);
+    expect(direct!.areaId, '86');
+    expect(direct.areaType, '2');
+    expect(directSite.catalogCalls, 0);
+
+    final withoutParent = LiveRoom(
+      platform: SiteIds.bilibili,
+      roomId: '123',
+      areaId: '86',
+      area: '英雄联盟',
+      areaReference: const LiveArea(platform: SiteIds.bilibili, areaId: '86', areaName: '英雄联盟'),
+    );
+    final lookupSite = _Site(
+      SiteIds.bilibili,
+      room: withoutParent,
+      catalog: [
+        LiveCategory(id: '2', name: '网游', children: const [full]),
+      ],
+    );
+    final resolved = await resolveRoomAreaReference(site: lookupSite, room: withoutParent);
+    expect(resolved!.areaId, '86');
+    expect(resolved.areaType, '2');
+    expect(lookupSite.catalogCalls, 1);
+
+    // Distinct parent_area_id values stay separate during Bilibili deduplication.
+    const dupA = LiveArea(platform: SiteIds.bilibili, areaType: '2', areaId: '86', areaName: '同名分区');
+    const dupB = LiveArea(platform: SiteIds.bilibili, areaType: '3', areaId: '86', areaName: '同名分区');
+    final dupRoom = LiveRoom(platform: SiteIds.bilibili, roomId: '124', areaId: '86', area: '同名分区');
+    final dupSite = _Site(
+      SiteIds.bilibili,
+      room: dupRoom,
+      catalog: [
+        LiveCategory(id: '2', name: 'A', children: const [dupA]),
+        LiveCategory(id: '3', name: 'B', children: const [dupB]),
+      ],
+    );
+    expect(await resolveRoomAreaReference(site: dupSite, room: dupRoom), isNull);
+
+    // Non-negative numeric areaType ('0') is accepted; negative or non-numeric is rejected.
+    const zeroType = LiveArea(platform: SiteIds.bilibili, areaType: '0', areaId: '86', areaName: 'Zero');
+    final zeroRoom = LiveRoom(platform: SiteIds.bilibili, roomId: '125', areaId: '86', areaReference: zeroType);
+    final zeroSite = _Site(SiteIds.bilibili, room: zeroRoom);
+    expect((await resolveRoomAreaReference(site: zeroSite, room: zeroRoom))?.areaType, '0');
+    for (final invalid in ['-1', 'abc']) {
+      final badRef = LiveArea(platform: SiteIds.bilibili, areaType: invalid, areaId: '86', areaName: 'Bad');
+      final badRoom = LiveRoom(platform: SiteIds.bilibili, roomId: '126', areaId: '86', areaReference: badRef);
+      final badSite = _Site(SiteIds.bilibili, room: badRoom);
+      expect(
+        await resolveRoomAreaReference(site: badSite, room: badRoom),
+        isNull,
+        reason: invalid,
+      );
     }
   });
   test('a failed catalog is retryable and resolves by matching area name', () async {

@@ -68,7 +68,7 @@ Future<bool> offerClipboardLink(BuildContext context) async =>
     ) ??
     false;
 
-enum _Action { play, browser, keyword }
+enum _Action { browser, keyword }
 
 Future<TextResourceResult> _resource(
   BuildContext context,
@@ -77,31 +77,21 @@ Future<TextResourceResult> _resource(
   Future<bool> Function(Uri uri) external,
 ) async {
   final location = intent.location!;
-  final actions = switch (intent.kind) {
-    TextInputKind.playlist => [
-      if (Uri.parse(location).path.toLowerCase().endsWith('.m3u8')) _Action.play,
-      _Action.browser,
-      _Action.keyword,
-    ],
-    _ => const [_Action.play, _Action.browser, _Action.keyword],
-  };
+  const actions = [_Action.browser, _Action.keyword];
   final action = await _choose(context, actions, cancel);
   if (!context.mounted || cancel.isCancelled || action == null) return TextResourceResult.cancelled;
   return switch (action) {
     _Action.keyword => TextResourceResult.keyword,
     _Action.browser => await external(Uri.parse(location)) ? TextResourceResult.opened : TextResourceResult.failed,
-    _Action.play => TextResourceResult.play,
   };
 }
 
 IconData _actionIcon(_Action action) => switch (action) {
-  _Action.play => AppIcons.enterRoom,
   _Action.browser => AppIcons.openExternal,
   _Action.keyword => AppIcons.search,
 };
 
 String _actionLabel(_Action action) => i18n(switch (action) {
-  _Action.play => 'input_link_play',
   _Action.browser => 'input_link_browser',
   _Action.keyword => 'input_link_search',
 });

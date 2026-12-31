@@ -7,11 +7,25 @@ import 'package:pure_live/features/web_dav/web_dav_auto_backup.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/backup/backup_files.dart';
+import 'package:pure_live/tv/settings/tv_settings_section_page.dart';
 
 /// Opens the automatic WebDAV backup settings subpage (`ST-255`: replaces the
 /// former dialog-in-dialog modal with a clean subpage).
-Future<void> showWebDavAutoBackupDialog(BuildContext context, {required LiveStore store}) =>
-    Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => WebDavAutoBackupPage(store: store)));
+Future<void> showWebDavAutoBackupDialog(BuildContext context, {required LiveStore store}) {
+  final tv = SettingsRowStyle.tvOf(context);
+  return Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(
+      settings: const RouteSettings(name: 'webdav-auto-backup'),
+      builder: (routeContext) => wrapTvSettingsRoute(
+        routeContext,
+        title: i18n('webdav_auto_backup'),
+        pageKey: const ValueKey('tv-settings-page-webdav-auto-backup'),
+        tv: tv,
+        child: WebDavAutoBackupPage(store: store),
+      ),
+    ),
+  );
+}
 
 const List<int> _hourOptions = [1, 6, 12, 24, 48, 72, 168];
 const List<int> _keepOptions = [1, 3, 7, 15, 30];

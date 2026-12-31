@@ -719,4 +719,27 @@ void main() {
     expect(protocols, hasLength(3));
     expect(connection.health.value.nextAt, isNotNull);
   });
+
+  testWidgets('ArgumentError during inner connect retires the run and allows a subsequent connect', (tester) async {
+    final services = (await tester.runAsync(testServices))!;
+    final protocols = <_Protocol>[];
+    final connection = ManagedDanmakuConnection(
+      platform: 'douyu',
+      settings: services.store.settings,
+      hub: DanmakuConnectionHub(),
+      now: tester.binding.clock.now,
+      factory: () {
+        final protocol = _Protocol()..failure = protocols.isEmpty ? ArgumentError('bad room') : null;
+        protocols.add(protocol);
+        return protocol;
+      },
+    );
+    addTearDown(() => _finish(tester, connection, services.close));
+    await _set(tester, services.store.settings, {Settings.danmakuConnectionManaged: true});
+    await expectLater(connection.connect('A'), throwsArgumentError);
+    expect(protocols.first.closes, greaterThanOrEqualTo(1));
+    await connection.connect('B');
+    expect(protocols, hasLength(2));
+    expect(connection.status, DanmakuStatus.connected);
+  });
 }

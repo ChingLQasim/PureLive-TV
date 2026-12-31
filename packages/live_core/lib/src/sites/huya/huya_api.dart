@@ -1959,10 +1959,7 @@ final class HuyaCookieJar {
       if (eq <= 0) continue;
       currentNames.add(pair.substring(0, eq).trim().toLowerCase());
     }
-    if (uid != null &&
-        uid.trim().isNotEmpty &&
-        !currentNames.contains('yyuid') &&
-        !_revoked.contains('yyuid')) {
+    if (uid != null && uid.trim().isNotEmpty && !currentNames.contains('yyuid') && !_revoked.contains('yyuid')) {
       _entries[_key('yyuid', 'huya.com', '/')] = _CookieEntry(
         name: 'yyuid',
         value: uid.trim(),

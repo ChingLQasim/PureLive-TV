@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:live_danmaku/live_danmaku.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -67,14 +68,15 @@ class TvDanmakuDrawerBody extends ConsumerWidget {
     final strokeOn = watchSetting(ref, Settings.enableDanmakuStroke);
     final noEmoji = watchSetting(ref, Settings.noEmojiMode);
     final showGifts = watchSetting(ref, Settings.danmakuShowGifts);
+    final managed = watchSetting(ref, Settings.danmakuConnectionManaged);
+    final retryEnabled = watchSetting(ref, Settings.danmakuConnectionRetryEnabled);
+    final periodicEnabled = watchSetting(ref, Settings.danmakuConnectionPeriodicEnabled);
+    watchSetting(ref, Settings.danmakuTopArea);
+    watchSetting(ref, Settings.danmakuBottomArea);
+    watchSetting(ref, Settings.danmakuFontWeight);
+    watchSetting(ref, Settings.danmakuAutoFps);
     final roomController = controller;
-
-    String activeTemplateKey() {
-      for (final (key, tpl) in DanmakuTemplate.presets) {
-        if ((tpl.area - area).abs() < 0.02 && (tpl.fontSize - fontSize).abs() < 0.5) return key;
-      }
-      return '';
-    }
+    final activePreset = DanmakuTemplate.presetOf(DanmakuTemplate.of(settings));
 
     final children = [
       TvSettingsGroup(
@@ -91,12 +93,12 @@ class TvDanmakuDrawerBody extends ConsumerWidget {
             id: 'tv-danmaku-template',
             icon: AppIcons.settingsAppearance,
             title: i18n('danmaku_group_templates'),
-            value: activeTemplateKey(),
+            value: activePreset ?? i18n('settings_custom_value'),
             options: [for (final (key, _) in DanmakuTemplate.presets) TvChoice(value: key, label: i18n(key))],
             onChanged: (key) async {
               for (final (presetKey, tpl) in DanmakuTemplate.presets) {
                 if (presetKey == key) {
-                  await tpl.apply(settings);
+                  await tpl.applyPreset(settings);
                   break;
                 }
               }
@@ -197,7 +199,27 @@ class TvDanmakuDrawerBody extends ConsumerWidget {
         ListenableBuilder(
           listenable: roomController,
           builder: (context, _) {
-            final managed = watchSetting(ref, Settings.danmakuConnectionManaged);
+            final (statusLabel, dotColor) = switch (roomController.chatConnection) {
+              ChatConnection.connected => (i18n('danmaku_connection_connected'), palette.statusOk),
+              ChatConnection.connecting => (
+                i18n(
+                  roomController.danmaku.status == DanmakuStatus.reconnecting
+                      ? 'danmaku_connection_reconnecting'
+                      : 'danmaku_connection_connecting',
+                ),
+                palette.statusWarn,
+              ),
+              ChatConnection.timedOut => (i18n('live_play_chat_timeout'), palette.statusError),
+              ChatConnection.failed => (i18n('live_play_danmaku_connect_failed'), palette.statusError),
+              ChatConnection.unsupported => (i18n('live_play_danmaku_unsupported'), palette.outline),
+              ChatConnection.idle => (i18n('danmaku_connection_idle'), palette.outline),
+            };
+            final canReconnect =
+                enabled &&
+                roomController.chatConnection != ChatConnection.unsupported &&
+                (roomController.stage == RoomStage.playing ||
+                    (roomController.stage == RoomStage.unplayable && roomController.room.isLiveNow)) &&
+                roomController.room.danmakuData != null;
             return TvSettingsGroup(
               title: i18n('danmaku_connection_group'),
               children: [
@@ -205,16 +227,18 @@ class TvDanmakuDrawerBody extends ConsumerWidget {
                   id: 'tv-danmaku-reconnect',
                   icon: AppIcons.refresh,
                   title: i18n('danmaku_connection_now'),
-                  subtitle: i18n('danmaku_connected'),
+                  subtitle: statusLabel,
                   trailing: (context, _) => Container(
                     width: scale.px(10),
                     height: scale.px(10),
-                    decoration: BoxDecoration(color: palette.statusOk, shape: BoxShape.circle),
+                    decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
                   ),
-                  onTap: () {
-                    unawaited(roomController.reconnectDanmaku());
-                    AppNavigator.toast(i18n('connect_danmaku_server'));
-                  },
+                  onTap: canReconnect
+                      ? () {
+                          unawaited(roomController.reconnectDanmaku());
+                          AppNavigator.toast(i18n('connect_danmaku_server'));
+                        }
+                      : null,
                 ),
                 TvSwitchRow(
                   id: 'tv-danmaku-conn-managed',
@@ -223,6 +247,20 @@ class TvDanmakuDrawerBody extends ConsumerWidget {
                   value: managed,
                   onChanged: (v) => unawaited(settings.set(Settings.danmakuConnectionManaged, v)),
                 ),
+                if (managed) ...[
+                  TvSwitchRow(
+                    id: 'tv-danmaku-conn-retry',
+                    title: i18n('danmaku_connection_retry'),
+                    value: retryEnabled,
+                    onChanged: (v) => unawaited(settings.set(Settings.danmakuConnectionRetryEnabled, v)),
+                  ),
+                  TvSwitchRow(
+                    id: 'tv-danmaku-conn-periodic',
+                    title: i18n('danmaku_connection_periodic'),
+                    value: periodicEnabled,
+                    onChanged: (v) => unawaited(settings.set(Settings.danmakuConnectionPeriodicEnabled, v)),
+                  ),
+                ],
               ],
             );
           },

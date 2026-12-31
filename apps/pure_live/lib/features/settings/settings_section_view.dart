@@ -1,9 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pure_live/app/services.dart';
-import 'package:pure_live/app/ui_mode.dart';
 import 'package:pure_live/features/settings/danmaku_page.dart';
 import 'package:pure_live/features/settings/data_tools.dart';
 import 'package:pure_live/features/settings/playback_tiles.dart';
@@ -63,11 +60,7 @@ class _SettingsSectionViewState extends ConsumerState<SettingsSectionView> {
     });
   }
 
-  SettingsEnv _env(BuildContext context) {
-    final tv = UiMode.parse(watchSetting(ref, Settings.uiMode))
-        .showsTv(television: ref.watch(televisionDeviceProvider));
-    return SettingsEnv.current(isTelevision: tv);
-  }
+  SettingsEnv _env(BuildContext context) => SettingsEnv.current(isTelevision: SettingsRowStyle.tvOf(context));
 
   @override
   Widget build(BuildContext context) {
@@ -202,11 +195,7 @@ class _SettingsCategoryPageState extends ConsumerState<SettingsCategoryPage> {
     });
   }
 
-  SettingsEnv _env() {
-    final tv = UiMode.parse(watchSetting(ref, Settings.uiMode))
-        .showsTv(television: ref.watch(televisionDeviceProvider));
-    return SettingsEnv.current(isTelevision: tv);
-  }
+  SettingsEnv _env() => SettingsEnv.current(isTelevision: SettingsRowStyle.tvOf(context));
 
   @override
   Widget build(BuildContext context) {

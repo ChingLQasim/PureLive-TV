@@ -231,6 +231,42 @@ void main() {
     expect(room.watching, '100');
   });
 
+  test('followBatch clears stale startedAt and restriction on offline/replay while preserving live start', () async {
+    final start = DateTime.utc(2026, 12, 1, 10);
+    final http = ReplayHttp([
+      _synthetic('https://www.douyu.com/wgapi/live/webbackends/hoverRoomInfo?rids=201,202,203', {
+        'code': 0,
+        'data': [
+          {'roomId': 201, 'showStatus': 2, 'is_out_live': 0, 'videoLoop': 0},
+          {'roomId': 202, 'showStatus': 1, 'is_out_live': 0, 'videoLoop': 1},
+          {'roomId': 203, 'showStatus': 1, 'is_out_live': 0, 'videoLoop': 0},
+        ],
+      }),
+    ]);
+    final offlineRoom = LiveRoom(
+      platform: 'douyu',
+      roomId: '201',
+      liveStatus: LiveStatus.live,
+      startedAt: start,
+      restriction: LiveRestriction.paid,
+    );
+    final replayRoom = LiveRoom(
+      platform: 'douyu',
+      roomId: '202',
+      liveStatus: LiveStatus.live,
+      startedAt: start,
+      restriction: LiveRestriction.paid,
+    );
+    final liveRoom = LiveRoom(platform: 'douyu', roomId: '203', liveStatus: LiveStatus.live, startedAt: start);
+    final result = await DouyuSite(http).refreshFollowBatch([offlineRoom, replayRoom, liveRoom]);
+    expect(result[offlineRoom.identityKey]!.startedAt, isNull);
+    expect(result[offlineRoom.identityKey]!.restriction, isNull);
+    expect(offlineRoom.mergeFrom(result[offlineRoom.identityKey]!).startedAt, isNull);
+    expect(result[replayRoom.identityKey]!.startedAt, isNull);
+    expect(replayRoom.mergeFrom(result[replayRoom.identityKey]!).startedAt, isNull);
+    expect(liveRoom.mergeFrom(result[liveRoom.identityKey]!).startedAt, start);
+  });
+
   test('issue257: no batch failure is converted into an offline snapshot', () async {
     final rooms = [_room('101'), _room('102')];
     for (final response in [

@@ -20,6 +20,7 @@ import 'package:pure_live/shared/danmaku/danmaku_color_palette.dart';
 import 'package:pure_live/shared/danmaku/danmaku_templates.dart';
 import 'package:pure_live/shared/rooms/auto_room_fallback.dart';
 import 'package:pure_live/shared/rooms/auto_room_fallback_dialog.dart';
+import 'package:pure_live/tv/settings/tv_settings_section_page.dart';
 
 // The rows of the playback pages that draw more than a plain switch, slider
 // or choice (docs/A-界面设计/A11-设置界面/A11.3-播放): the video page, the player page, the
@@ -311,15 +312,21 @@ class MpvOptionTile extends ConsumerWidget {
       ),
       enabled: unmet == null,
       disabledReason: unmetReason(unmet),
-      onTap: () => openOrReveal(
-        context,
-        entry,
-        () => Navigator.of(context).push(
+      onTap: () => openOrReveal(context, entry, () {
+        final tv = SettingsRowStyle.tvOf(context);
+        Navigator.of(context).push(
           MaterialPageRoute<void>(
-            builder: (_) => MpvOptionPage(kind: kind, title: entry.titleText),
+            settings: RouteSettings(name: 'mpv-option-${kind.name}'),
+            builder: (routeContext) => wrapTvSettingsRoute(
+              routeContext,
+              title: entry.titleText,
+              pageKey: ValueKey('tv-settings-page-mpv-${kind.name}'),
+              tv: tv,
+              child: MpvOptionPage(kind: kind, title: entry.titleText),
+            ),
           ),
-        ),
-      ),
+        );
+      }),
     );
   }
 }

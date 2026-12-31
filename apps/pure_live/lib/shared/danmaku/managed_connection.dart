@@ -254,6 +254,7 @@ final class ManagedDanmakuConnection implements DanmakuConnection, DanmakuStartu
         _plans.clear();
         _arm();
         _publish();
+        unawaited(_retire(run));
         rethrow;
       }
       _status = DanmakuStatus.closed;

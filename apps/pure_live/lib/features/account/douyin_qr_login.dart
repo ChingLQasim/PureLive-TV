@@ -233,7 +233,12 @@ class _DouyinQrLoginViewState extends ConsumerState<DouyinQrLoginView> {
   void initState() {
     super.initState();
     if (InAppWeb.available) {
-      _poll = Timer.periodic(const Duration(milliseconds: 1500), (_) => unawaited(_checkCookies(manual: false)));
+      unawaited(
+        _cleared.whenComplete(() {
+          if (!mounted || _done) return;
+          _poll = Timer.periodic(const Duration(milliseconds: 1500), (_) => unawaited(_checkCookies(manual: false)));
+        }),
+      );
     }
   }
 
@@ -301,6 +306,8 @@ class _DouyinQrLoginViewState extends ConsumerState<DouyinQrLoginView> {
     if (_done || _checkingCookie || !InAppWeb.available) return;
     _checkingCookie = true;
     try {
+      await _cleared;
+      if (_done || !mounted) return;
       final cookies = await readWebCookies(_cookieDomains);
       if (_done || !mounted) return;
       final names = cookies.map((c) => c.name);
@@ -469,7 +476,12 @@ class _DouyinQrLoginViewState extends ConsumerState<DouyinQrLoginView> {
               TextButton.icon(
                 key: const ValueKey('douyin-qr-paste-cookie'),
                 onPressed: () => unawaited(
-                  openSettingsDestination<void>(context, RoutePath.kSettingsAccount, arguments: SiteIds.douyin),
+                  openSettingsDestination<void>(
+                    context,
+                    RoutePath.kSettingsAccount,
+                    arguments: SiteIds.douyin,
+                    replace: true,
+                  ),
                 ),
                 icon: const Icon(AppIcons.pasteText, size: 18),
                 label: Text(i18n('account_paste_cookie')),

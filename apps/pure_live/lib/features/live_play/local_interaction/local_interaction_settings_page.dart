@@ -12,6 +12,7 @@ import 'package:pure_live/features/live_play/local_interaction/logic/local_catal
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
+import 'package:pure_live/tv/widgets/tv_focusable.dart';
 
 /// 设置 → 本地用户与互动 (U.2k-g, Wave 3 ST-201): rebuilt on unified
 /// [SettingsPageList], [SettingsGroup], [SettingsRow] / [SettingsLinkRow],
@@ -415,6 +416,48 @@ class _PhraseRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    if (SettingsRowStyle.tvOf(context)) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Row(
+          children: [
+            Expanded(
+              child: TvFocusable(
+                key: ValueKey('local-phrase-row-$index'),
+                zoom: false,
+                onTap: onEdit,
+                builder: (_, _) => Semantics(
+                  button: true,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 8, 12),
+                    child: Text(localEmojiText(words), style: localEmojiStyle(context.textStyles.t14)),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: TvFocusable(
+                key: ValueKey('local-phrase-delete-$index'),
+                zoom: false,
+                onTap: onDelete,
+                builder: (_, _) => Semantics(
+                  button: true,
+                  label: i18n('delete'),
+                  child: Tooltip(
+                    message: i18n('delete'),
+                    child: SizedBox.square(
+                      dimension: 48,
+                      child: Icon(AppIcons.delete, size: 20, color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Material(
       type: MaterialType.transparency,
       child: InkWell(

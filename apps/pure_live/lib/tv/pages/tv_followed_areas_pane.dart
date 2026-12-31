@@ -30,6 +30,7 @@ class TvFollowedAreasPane extends ConsumerStatefulWidget {
 class _TvFollowedAreasPaneState extends ConsumerState<TvFollowedAreasPane> {
   static const String _all = '';
   final GlobalKey<TvTabBarState> _tabs = GlobalKey();
+  final GlobalKey<TvFocusRegionState> _addAction = GlobalKey();
   final Map<String, GlobalKey<TvGridState>> _grids = {};
   String _platform = _all;
 
@@ -65,6 +66,7 @@ class _TvFollowedAreasPaneState extends ConsumerState<TvFollowedAreasPane> {
     ];
     final tabs = [_all, ...platforms];
     final scale = TvScale.of(context);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -83,12 +85,16 @@ class _TvFollowedAreasPaneState extends ConsumerState<TvFollowedAreasPane> {
                 selected: tabs.indexOf(_platform),
                 onSelect: (index) => setState(() => _platform = tabs[index]),
                 onDown: () => _grid(_platform).currentState?.enter() ?? false,
+                onRight: rtl ? null : () => _addAction.currentState?.enter() ?? false,
+                onLeft: rtl ? () => _addAction.currentState?.enter() ?? false : null,
               ),
             ),
             SizedBox(width: scale.px(10)),
             TvFocusRegion(
+              key: _addAction,
               horizontal: true,
-              onLeft: () => _tabs.currentState?.focusRemembered(),
+              onLeft: rtl ? null : () => _tabs.currentState?.focusRemembered(),
+              onRight: rtl ? () => _tabs.currentState?.focusRemembered() : null,
               onDown: () => _grid(_platform).currentState?.enter(),
               child: TvButton(
                 key: const ValueKey('tv-followed-custom-add'),

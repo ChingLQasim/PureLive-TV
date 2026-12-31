@@ -3,6 +3,7 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/account/account_widgets.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/tv/widgets/tv_focusable.dart';
 
 /// The name a remembered sign-in shows: its account name, or its uid when
 /// the name is not known.
@@ -51,6 +52,7 @@ class BilibiliAccountsGroup extends StatelessWidget {
       key: const ValueKey('bilibili-accounts'),
       title: i18n('account_saved_accounts'),
       footer: i18n('account_saved_accounts_note', args: {'count': '${AccountRoster.limit}'}),
+      dividerIndent: 56,
       children: [
         for (final account in accounts) _row(context, account, current: isCurrent(account)),
         SettingsRow(
@@ -82,23 +84,79 @@ class BilibiliAccountsGroup extends StatelessWidget {
     final name = savedAccountName(account);
     final uid = i18n('account_uid', args: {'uid': '${account.uid}'});
     final key = 'bilibili-account-${account.uid}';
+    final tv = SettingsRowStyle.tvOf(context);
+    final below = Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Text(
+        current ? '$uid · ${i18n('account_current')}' : uid,
+        key: ValueKey('$key-state'),
+        style: context.textStyles.t12.copyWith(
+          color: current ? scheme.primary : scheme.onSurfaceVariant,
+          fontWeight: current ? FontWeight.w600 : FontWeight.w400,
+          height: 1.4,
+        ),
+      ),
+    );
+    if (tv && !current) {
+      return Row(
+        key: ValueKey(key),
+        children: [
+          Expanded(
+            child: TvFocusable(
+              key: ValueKey('$key-switch'),
+              enabled: !busy,
+              zoom: false,
+              onTap: () => onSwitch(account),
+              builder: (_, _) => Semantics(
+                button: true,
+                enabled: !busy,
+                child: ExcludeFocus(
+                  child: SettingsRow(
+                    leading: CommonAvatar(
+                      avatarUrl: null,
+                      fallbackName: account.name.isEmpty ? null : account.name,
+                      radius: 18,
+                    ),
+                    title: name,
+                    stackTrailing: false,
+                    below: below,
+                    enabled: !busy,
+                    trailing: Text(
+                      i18n('account_switch'),
+                      style: context.textStyles.t13.copyWith(color: scheme.primary),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 12),
+            child: TvFocusable(
+              key: ValueKey('$key-forget'),
+              enabled: !busy,
+              zoom: false,
+              onTap: () => onForget(account),
+              builder: (_, _) => Semantics(
+                button: true,
+                enabled: !busy,
+                label: i18n('account_forget'),
+                child: Tooltip(
+                  message: i18n('account_forget'),
+                  child: SizedBox.square(dimension: 48, child: Icon(AppIcons.delete, size: 18, color: scheme.error)),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return SettingsRow(
       key: ValueKey(key),
       leading: CommonAvatar(avatarUrl: null, fallbackName: account.name.isEmpty ? null : account.name, radius: 18),
       title: name,
       stackTrailing: false,
-      below: Padding(
-        padding: const EdgeInsets.only(top: 2),
-        child: Text(
-          current ? '$uid · ${i18n('account_current')}' : uid,
-          key: ValueKey('$key-state'),
-          style: context.textStyles.t12.copyWith(
-            color: current ? scheme.primary : scheme.onSurfaceVariant,
-            fontWeight: current ? FontWeight.w600 : FontWeight.w400,
-            height: 1.4,
-          ),
-        ),
-      ),
+      below: below,
       trailing: current
           ? AccountStatusBadge(label: i18n('account_current'), color: scheme.primary)
           : Row(

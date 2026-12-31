@@ -674,7 +674,7 @@ class _FollowBatchPageState extends ConsumerState<FollowBatchPage> {
     return PopScope(
       canPop: !_controller.committing,
       child: Scaffold(
-        appBar: AppBar(title: Text(i18n('follow_batch_title'))),
+        appBar: settingsPageAppBar(context, title: i18n('follow_batch_title')),
         body: SafeArea(
           child: CustomScrollView(
             key: const ValueKey('follow-batch-preview-scroll'),

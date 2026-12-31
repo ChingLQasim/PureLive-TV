@@ -116,6 +116,12 @@ void main() {
       requestedId: '8',
     ).room;
     const valid = 'https://images.example.test/frame.jpg?expires=42';
+    expect(
+      BilibiliApi.roomAreaReference(areaId: 86, parentAreaId: 2, areaName: 'LOL', parentAreaName: '网游')?.areaType,
+      '2',
+    );
+    expect(BilibiliApi.roomAreaReference(areaId: 86, parentAreaId: 0), isNull);
+    expect(BilibiliApi.roomAreaReference(areaId: 0, parentAreaId: 2), isNull);
     expect(parse(valid, 1).cover, valid);
     expect(parse('data:image/png;base64,ABC', 1).cover, 'https://images.example.test/room.jpg');
     expect(parse(valid, 0).cover, 'https://images.example.test/room.jpg');

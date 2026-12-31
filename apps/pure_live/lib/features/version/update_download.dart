@@ -17,6 +17,7 @@ import 'package:pure_live/platform/plugins.dart' show pickDownloadDirectory;
 import 'package:pure_live/platform/system_access.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/shared/version/update_feed.dart';
+import 'package:pure_live/tv/tv_theme.dart';
 
 /// What the update download uses (replaced in tests): the downloader over
 /// the app's HTTP client, the folder, and how a finished file is opened.
@@ -201,17 +202,17 @@ Future<bool> ensureDownloadDirectory(BuildContext context, UpdateDownloadTools t
       } on Object {
         picked = null;
       }
-      if (picked == null || picked.trim().isEmpty) {
+      final chosen = picked?.trim() ?? '';
+      if (chosen.isEmpty) {
         AppNavigator.toast(i18n('download_directory_not_selected'));
         return false;
       }
-      await settings.setAll({
-        Settings.downloadDirectoryPath: picked.trim(),
-        Settings.downloadDirectoryDecisionMade: true,
-      });
-      if (await canWriteDirectory(Directory(picked.trim()))) return true;
-      AppNavigator.toast(i18n('download_directory_permission_hint'));
-      return false;
+      if (!await canWriteDirectory(Directory(chosen))) {
+        AppNavigator.toast(i18n('download_directory_permission_hint'));
+        return false;
+      }
+      await settings.setAll({Settings.downloadDirectoryPath: chosen, Settings.downloadDirectoryDecisionMade: true});
+      return true;
   }
 }
 
@@ -686,12 +687,14 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> {
         ];
       case UpdateDownloadPhase.done:
         leading = [close];
+        final hideFolder = directional || context.dependOnInheritedWidgetOfExactType<TvTheme>() != null;
         trailing = [
-          TextButton(
-            key: const ValueKey('update-download-folder'),
-            onPressed: () => unawaited(_openFolder()),
-            child: Text(i18n('open_folder')),
-          ),
+          if (!hideFolder)
+            TextButton(
+              key: const ValueKey('update-download-folder'),
+              onPressed: () => unawaited(_openFolder()),
+              child: Text(i18n('open_folder')),
+            ),
           FilledButton.icon(
             key: const ValueKey('update-download-install'),
             autofocus: directional,

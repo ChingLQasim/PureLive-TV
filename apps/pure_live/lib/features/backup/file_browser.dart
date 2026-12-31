@@ -69,7 +69,7 @@ class _FileBrowserDialogState extends State<_FileBrowserDialog> {
 
   static bool _isBackupName(String path) {
     final name = path.toLowerCase();
-    return name.endsWith('.txt') || name.endsWith('.json');
+    return name.endsWith('.json.gz') || name.endsWith('.txt') || name.endsWith('.json');
   }
 
   static int _compare(FileSystemEntity a, FileSystemEntity b) {

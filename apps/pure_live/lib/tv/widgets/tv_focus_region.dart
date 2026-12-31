@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -75,18 +76,48 @@ class TvFocusRegionState extends State<TvFocusRegion> {
     super.dispose();
   }
 
+  RenderAbstractViewport? _viewportOf(ScrollableState scrollable, RenderObject object) {
+    final boundary = scrollable.context.findRenderObject();
+    RenderAbstractViewport? viewport;
+    RenderObject? current = object;
+    while (current != null) {
+      if (current is RenderAbstractViewport) viewport = current;
+      if (identical(current, boundary)) break;
+      current = current.parent;
+    }
+    return viewport;
+  }
+
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (widget.horizontal && (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight)) {
       final nodes = ReadingOrderTraversalPolicy.sort(
-        _region.traversalDescendants.where((node) => node is! FocusScopeNode && node.context != null),
+        _region.traversalDescendants.where(
+          (node) => node is! FocusScopeNode && node.context != null && node.context!.mounted && node.canRequestFocus,
+        ),
       ).toList();
       final index = nodes.indexWhere((node) => node.hasPrimaryFocus);
       final rtl = Directionality.of(context) == TextDirection.rtl;
       final next = index + ((key == LogicalKeyboardKey.arrowRight) != rtl ? 1 : -1);
       if (index >= 0 && next >= 0 && next < nodes.length) {
-        nodes[next].requestFocus();
+        final target = nodes[next]..requestFocus();
+        final targetContext = target.context;
+        if (targetContext != null && targetContext.mounted) {
+          final scrollable = Scrollable.maybeOf(targetContext, axis: Axis.horizontal);
+          final object = targetContext.findRenderObject();
+          final viewport = scrollable != null && object != null && object.attached
+              ? _viewportOf(scrollable, object)
+              : null;
+          final position = scrollable?.position;
+          if (viewport != null && position != null && position.hasViewportDimension && position.hasContentDimensions) {
+            final leading = viewport.getOffsetToReveal(object!, 0, axis: Axis.horizontal).offset;
+            final trailing = viewport.getOffsetToReveal(object, 1, axis: Axis.horizontal).offset;
+            final desired = trailing <= leading ? position.pixels.clamp(trailing, leading) : leading;
+            final clamped = desired.clamp(position.minScrollExtent, position.maxScrollExtent);
+            if ((clamped - position.pixels).abs() > 0.5) position.jumpTo(clamped);
+          }
+        }
         return KeyEventResult.handled;
       }
       final boundary = key == LogicalKeyboardKey.arrowLeft ? widget.onLeft : widget.onRight;

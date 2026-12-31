@@ -227,6 +227,24 @@ void main() {
       expect(room.isRecord, isTrue);
       expect(_v3StatusName(room.toJson()), 'replay');
     });
+
+    test('copyWith from unknown to off-air clears startedAt, restriction and broadcastId', () {
+      final started = DateTime.utc(2026, 10, 1, 12);
+      final unknown = LiveRoom(
+        platform: 'douyu',
+        roomId: '100',
+        liveStatus: LiveStatus.unknown,
+        startedAt: started,
+        restriction: LiveRestriction.paid,
+        broadcastId: 'b1',
+      );
+      for (final offAir in [LiveStatus.offline, LiveStatus.banned, LiveStatus.carousel]) {
+        final next = unknown.copyWith(liveStatus: offAir);
+        expect(next.startedAt, isNull, reason: offAir.name);
+        expect(next.restriction, isNull, reason: offAir.name);
+        expect(next.broadcastId, isNull, reason: offAir.name);
+      }
+    });
   });
 
   group('identity', () {
@@ -417,5 +435,27 @@ void main() {
         expect(LiveRoom.fromJson(written).toJson(), written, reason: reason);
       }
     });
+  });
+
+  test('copyWith and mergeFrom clear stale startedAt/restriction when moving off-air', () {
+    final start = DateTime.utc(2026, 12, 1, 8);
+    final live = LiveRoom(
+      platform: SiteIds.douyu,
+      roomId: '100',
+      liveStatus: LiveStatus.live,
+      startedAt: start,
+      restriction: LiveRestriction.paid,
+    );
+    final copiedOffline = live.copyWith(liveStatus: LiveStatus.offline);
+    expect(copiedOffline.startedAt, isNull);
+    expect(copiedOffline.restriction, isNull);
+
+    final pending = live.copyWith(liveStatus: LiveStatus.unknown);
+    expect(pending.startedAt, start);
+    final mergedOffline = pending.mergeFrom(
+      LiveRoom(platform: SiteIds.douyu, roomId: '100', liveStatus: LiveStatus.offline),
+    );
+    expect(mergedOffline.startedAt, isNull);
+    expect(mergedOffline.restriction, isNull);
   });
 }

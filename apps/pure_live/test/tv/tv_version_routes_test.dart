@@ -596,4 +596,39 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets('audit 1.7: ArrowLeft moves between sibling file buttons before returning to KeyboardScrollArea', (
+    tester,
+  ) async {
+    final feed = _Feed()
+      ..history = const [
+        ReleaseInfo(
+          version: appVersion,
+          date: '2026-10-27',
+          github: 'https://example.com/release',
+          changelog: 'Notes',
+          files: [_file],
+        ),
+      ];
+    final router = await _pump(tester, feed, size: const Size(1280, 540));
+    unawaited(router.push<void>(RoutePath.kVersionHistory));
+    await tester.pumpAndSettle();
+
+    final download = find.byKey(const ValueKey('release-file-download'));
+    final copy = find.byKey(const ValueKey('release-file-copy'));
+    expect(download, findsOneWidget);
+    expect(copy, findsOneWidget);
+
+    Focus.of(tester.element(find.descendant(of: download, matching: find.byType(Icon)).first)).requestFocus();
+    await tester.pump();
+    expect(_focused(tester, download), isTrue);
+
+    await _press(tester, LogicalKeyboardKey.arrowLeft);
+    expect(_focused(tester, copy), isTrue);
+
+    await _press(tester, LogicalKeyboardKey.arrowLeft);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'settings keyboard scroll');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

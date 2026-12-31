@@ -240,8 +240,7 @@ final class FlvSplicer {
             await (_wake ??= Completer<void>()).future;
             continue;
           }
-          _held = null;
-          _holdTimer?.cancel();
+          _clearHold();
           tag = held;
         } else {
           final packet = await _nextOrWake();
@@ -442,9 +441,19 @@ final class FlvSplicer {
     }
   }
 
+  void _clearHold() {
+    _held = null;
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    _holdUntil = null;
+  }
+
   Future<void> _switchTo(_Candidate candidate) async {
     _ready = null;
     _handoverTimer?.cancel();
+    _handoverTimer = null;
+    _clearHold();
+    _holdUsed = false;
     final waited = candidate.readyAt == null ? Duration.zero : clock.now().difference(candidate.readyAt!);
     final old = _source;
     final pending = _pending;
@@ -522,8 +531,7 @@ final class FlvSplicer {
   Future<void> _teardown() async {
     _renewTimer?.cancel();
     _handoverTimer?.cancel();
-    _holdTimer?.cancel();
-    _held = null;
+    _clearHold();
     final ready = _ready;
     _ready = null;
     final source = _source;

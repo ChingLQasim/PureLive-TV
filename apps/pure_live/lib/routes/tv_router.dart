@@ -31,6 +31,14 @@ typedef PageBuilder = Widget Function(RouteArgs route);
 /// inside [TvSettingsScaffold].
 const Map<String, String> tvSettingsRootTitles = {
   RoutePath.kSettingsAccount: 'account_title',
+  RoutePath.kBiliBiliQRLogin: 'bilibili_login',
+  RoutePath.kBiliBiliWebLogin: 'bilibili_login',
+  RoutePath.kHuyaQRLogin: 'account_title',
+  RoutePath.kDouyinQRLogin: 'account_title',
+  RoutePath.kHuyaCookie: 'account_title',
+  RoutePath.kDouyuAccountCookie: 'account_title',
+  RoutePath.kDouyinCookie: 'account_title',
+  RoutePath.kDouyuCookie: 'account_title',
   RoutePath.kSettingsTags: 'tag_management',
   RoutePath.kWebDavPage: 'webdav',
   RoutePath.kLocalInteraction: 'local_interaction_title',
@@ -39,6 +47,8 @@ const Map<String, String> tvSettingsRootTitles = {
   RoutePath.kAbout: 'about',
   RoutePath.kVersionPage: 'check_update',
   RoutePath.kVersionHistory: 'version_history',
+  RoutePath.kFollowBatch: 'follow_batch_title',
+  RoutePath.kWatchJournal: 'watch_journal_title',
 };
 
 /// Native TV pages.

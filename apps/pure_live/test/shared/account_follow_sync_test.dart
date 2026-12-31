@@ -123,17 +123,16 @@ void main() {
       }),
     );
 
-    expect(
-      AccountFollowSyncService.supportedPlatforms,
-      [SiteIds.douyu, SiteIds.bilibili, SiteIds.huya, SiteIds.douyin],
-    );
+    expect(AccountFollowSyncService.supportedPlatforms, [
+      SiteIds.douyu,
+      SiteIds.bilibili,
+      SiteIds.huya,
+      SiteIds.douyin,
+    ]);
     expect(fullSync.signedInSupportedPlatforms(), [SiteIds.douyu, SiteIds.bilibili, SiteIds.huya, SiteIds.douyin]);
     final outcomes = await fullSync.syncAllSignedIn();
     expect(outcomes.every((o) => o.error == null && o.added == 1), isTrue);
-    expect(
-      (await store.follows.all()).map((r) => r.identityKey),
-      ['douyu:1', 'bilibili:2', 'huya:3', 'douyin:4'],
-    );
+    expect((await store.follows.all()).map((r) => r.identityKey), ['douyu:1', 'bilibili:2', 'huya:3', 'douyin:4']);
 
     // Partial registry must not throw when checking or syncing unregistered platforms.
     final partialSync = AccountFollowSyncService(store: store, sites: SiteRegistry({SiteIds.huya: () => huya}));
